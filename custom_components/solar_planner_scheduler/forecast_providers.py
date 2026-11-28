@@ -201,7 +201,9 @@ _PROVIDER_POINT_READERS = {
 }
 
 
-async def _read_provider_points(hass: HomeAssistant, resolved_sources: dict[str, list[str]], provider: str) -> list[dict]:
+async def _read_provider_points(
+    hass: HomeAssistant, resolved_sources: dict[str, list[str]], provider: str
+) -> list[dict]:
     """Every point of every config entry resolved for one provider, merged and sorted by time."""
     reader = _PROVIDER_POINT_READERS.get(provider)
     if reader is None:

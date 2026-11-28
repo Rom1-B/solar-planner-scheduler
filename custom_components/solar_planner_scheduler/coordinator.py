@@ -65,6 +65,7 @@ from .scheduling import (
     rescale_trace_to_energy,
     resegment_power_trace,
 )
+from .surplus import surplus_forecast
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -271,7 +272,9 @@ def _phases_differ_significantly(old_profile: list[dict], new_profile: list[dict
     for old, new in zip(old_profile, new_profile):
         if abs(old[CONF_MINUTES] - new[CONF_MINUTES]) > PHASE_CALIBRATION_MINUTES_TOLERANCE:
             return True
-        watts_tolerance = max(PHASE_CALIBRATION_WATTS_TOLERANCE_FLOOR_W, old[CONF_POWER_W] * PHASE_CALIBRATION_WATTS_TOLERANCE_RATIO)
+        watts_tolerance = max(
+            PHASE_CALIBRATION_WATTS_TOLERANCE_FLOOR_W, old[CONF_POWER_W] * PHASE_CALIBRATION_WATTS_TOLERANCE_RATIO
+        )
         if abs(old[CONF_POWER_W] - new[CONF_POWER_W]) > watts_tolerance:
             return True
     return False
@@ -349,6 +352,10 @@ class SolarPlannerSchedulerCoordinator(DataUpdateCoordinator[dict[tuple[str, str
         # never stale-cached across restarts" choice as `results` itself.
         self._fixed_load_costs: dict[str, float] = {}
         self._fixed_load_savings: dict[str, float] = {}
+        # Active forecast curve and every planned phase (programs + fixed loads) of the last cycle,
+        # for the forecast surplus sensor.
+        self._surplus_points: list[dict] = []
+        self._surplus_segments: list[dict] = []
         # Today+tomorrow forecast curve, normalized regardless of provider, for the card's
         # confidence band. Initialized empty so theoretical_forecast_points() is safe to call
         # before the first successful _async_update_data().
@@ -382,6 +389,12 @@ class SolarPlannerSchedulerCoordinator(DataUpdateCoordinator[dict[tuple[str, str
 
     def min_forecast_power_now(self) -> float | None:
         return self._min_power_now
+
+    def forecast_surplus(self, now: datetime) -> list[dict]:
+        """Empty until the first cycle has a forecast: no curve means no meaningful surplus."""
+        if not self._surplus_points:
+            return []
+        return surplus_forecast(self._surplus_points, self._surplus_segments, now)
 
     def active_forecast_source(self) -> str | None:
         """Provider chosen via select.<entry>_forecast_source, or None if never chosen — the
@@ -577,7 +590,8 @@ class SolarPlannerSchedulerCoordinator(DataUpdateCoordinator[dict[tuple[str, str
             and (sibling.device_class or sibling.original_device_class) == "energy"
             and (sibling.capabilities or {}).get("state_class") == "total_increasing"
             and not any(
-                k in f"{sibling.entity_id} {sibling.original_name or ''}".lower() for k in ENERGY_SENSOR_EXCLUDED_KEYWORDS
+                k in f"{sibling.entity_id} {sibling.original_name or ''}".lower()
+                for k in ENERGY_SENSOR_EXCLUDED_KEYWORDS
             )
         ]
         return candidates[0] if len(candidates) == 1 else None
@@ -713,7 +727,9 @@ class SolarPlannerSchedulerCoordinator(DataUpdateCoordinator[dict[tuple[str, str
             effective_now = now
 
         imminent_start = start - timedelta(minutes=DEFAULT_UPDATE_INTERVAL_MINUTES)
-        forced = True if effective_now < imminent_start or effective_now >= start else committed_raw.get("forced", False)
+        forced = (
+            True if effective_now < imminent_start or effective_now >= start else committed_raw.get("forced", False)
+        )
         slot = self._compute_slot_from_start(item, duration_min, effective_now, points, base_load, committed)
         await self._set_committed(
             device_name,
@@ -820,9 +836,11 @@ class SolarPlannerSchedulerCoordinator(DataUpdateCoordinator[dict[tuple[str, str
                     marks.append((at, sample["e"]))
             trace = rescale_trace_to_energy(trace, marks)
             # A single declared phase means the real shape isn't known yet (placeholder entry).
-            levels = discover_power_levels(trace) if len(reference_profile) <= 1 else [
-                phase[CONF_POWER_W] for phase in reference_profile
-            ]
+            levels = (
+                discover_power_levels(trace)
+                if len(reference_profile) <= 1
+                else [phase[CONF_POWER_W] for phase in reference_profile]
+            )
             run_profile = resegment_power_trace(trace, levels)
             if run_profile:
                 max_runs = program.get(CONF_PHASE_CALIBRATION_RUNS, DEFAULT_PHASE_CALIBRATION_RUNS)
@@ -972,7 +990,9 @@ class SolarPlannerSchedulerCoordinator(DataUpdateCoordinator[dict[tuple[str, str
         end = start + timedelta(minutes=duration_min)
         item_segments = phase_segments({**item, "start": start, "end": end})
         other_segments = [seg for o in committed if o.get("start") and o.get("end") for seg in phase_segments(o)]
-        savings = instant_deficit_savings(item_segments, other_segments, points, base_load, start, end, self._tariff_bands())
+        savings = instant_deficit_savings(
+            item_segments, other_segments, points, base_load, start, end, self._tariff_bands()
+        )
         return {
             "start": start,
             "end": end,
@@ -982,14 +1002,22 @@ class SolarPlannerSchedulerCoordinator(DataUpdateCoordinator[dict[tuple[str, str
         }
 
     def _compute_slot_from_start(
-        self, item: dict, duration_min: float, start: datetime, points: list[dict], base_load: float, committed: list[dict]
+        self,
+        item: dict,
+        duration_min: float,
+        start: datetime,
+        points: list[dict],
+        base_load: float,
+        committed: list[dict],
     ) -> dict:
         end = start + timedelta(minutes=duration_min)
         item_segments = phase_segments({**item, "start": start, "end": end})
         other_segments = [seg for o in committed if o.get("start") and o.get("end") for seg in phase_segments(o)]
         coverage_pct = coverage_percent(item_segments, other_segments, points, base_load, start, end)
         cost = instant_deficit_cost(item_segments, other_segments, points, base_load, start, end, self._tariff_bands())
-        savings = instant_deficit_savings(item_segments, other_segments, points, base_load, start, end, self._tariff_bands())
+        savings = instant_deficit_savings(
+            item_segments, other_segments, points, base_load, start, end, self._tariff_bands()
+        )
         return {"start": start, "end": end, "coverage_pct": coverage_pct, "cost": cost, "savings": savings}
 
     def _schedule_from_slot(self, name: str, slot: dict | None, item: dict | None, forced: bool) -> DeviceSchedule:
@@ -1158,7 +1186,16 @@ class SolarPlannerSchedulerCoordinator(DataUpdateCoordinator[dict[tuple[str, str
 
                 auto_days = program.get(CONF_AUTO_DAYS, [])
                 await self._update_seen_running(
-                    device_name, program_name, device, item, duration_min, points, base_load, others, idle_threshold, now
+                    device_name,
+                    program_name,
+                    device,
+                    item,
+                    duration_min,
+                    points,
+                    base_load,
+                    others,
+                    idle_threshold,
+                    now,
                 )
                 slot, forced, should_search, dormant, failed_to_start = self._reusable_committed(
                     device_name, program_name, device, duration_min, now, auto_days, idle_threshold
@@ -1224,16 +1261,27 @@ class SolarPlannerSchedulerCoordinator(DataUpdateCoordinator[dict[tuple[str, str
                     # displayed metrics were frozen at commit time — refresh them so a sibling
                     # moving out of the way, or an updated forecast, is reflected without needing
                     # a manual re-force.
-                    refreshed = self._compute_slot_from_start(item, duration_min, slot["start"], points, base_load, others)
+                    refreshed = self._compute_slot_from_start(
+                        item, duration_min, slot["start"], points, base_load, others
+                    )
                     if (
                         refreshed["coverage_pct"] != slot["coverage_pct"]
                         or refreshed["cost"] != slot["cost"]
                         or refreshed["savings"] != slot["savings"]
                     ):
                         await self._update_committed_metrics(
-                            device_name, program_name, refreshed["coverage_pct"], refreshed["cost"], refreshed["savings"]
+                            device_name,
+                            program_name,
+                            refreshed["coverage_pct"],
+                            refreshed["cost"],
+                            refreshed["savings"],
                         )
-                        slot = {**slot, "coverage_pct": refreshed["coverage_pct"], "cost": refreshed["cost"], "savings": refreshed["savings"]}
+                        slot = {
+                            **slot,
+                            "coverage_pct": refreshed["coverage_pct"],
+                            "cost": refreshed["cost"],
+                            "savings": refreshed["savings"],
+                        }
 
                 _finalize(slot)
                 results[key] = self._schedule_from_slot(device_name, slot, item, forced)
@@ -1277,6 +1325,10 @@ class SolarPlannerSchedulerCoordinator(DataUpdateCoordinator[dict[tuple[str, str
 
         results, committed = await self._schedule_devices(options, now, points, base_load, max_power, fixed_loads)
         self._compute_fixed_load_costs(data, fixed_loads, committed, points, base_load)
+        self._surplus_points = points
+        self._surplus_segments = [
+            seg for c in committed if c.get("start") and c.get("end") for seg in phase_segments(c)
+        ]
         if self._store_dirty:
             await self._store.async_save(self._state)
             self._store_dirty = False

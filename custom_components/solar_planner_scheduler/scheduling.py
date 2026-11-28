@@ -232,9 +232,7 @@ def _power_at(segments: Sequence[dict], t: datetime) -> float:
     return sum(s["power"] for s in segments if s["start"] <= t < s["end"])
 
 
-def _instant_steps(
-    item_segments: Sequence[dict], other_segments: Sequence[dict], start: datetime, end: datetime
-):
+def _instant_steps(item_segments: Sequence[dict], other_segments: Sequence[dict], start: datetime, end: datetime):
     """Yields (t, step_end, mid) sub-buckets, at most SMOOTH_BUCKET_MS wide and never straddling
     an item/other phase boundary — a bucket spanning a short phase's boundary used to misattribute
     the whole bucket to whichever side its midpoint landed in, over- or under-counting deficit.
@@ -376,7 +374,9 @@ def coverage_percent(
     return _round_half_up(_coverage_ratio(item_segments, other_segments, points, base_load, start, end) * 100)
 
 
-def _fits_peak_ceiling(item_segments: Sequence[dict], other_segments: Sequence[dict], max_simultaneous_power: float) -> bool:
+def _fits_peak_ceiling(
+    item_segments: Sequence[dict], other_segments: Sequence[dict], max_simultaneous_power: float
+) -> bool:
     """Exact max_simultaneous_power check: sweeps real phase boundaries, not fixed buckets."""
     item_start = item_segments[0]["start"]
     item_end = item_segments[-1]["end"]

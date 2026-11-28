@@ -228,7 +228,9 @@ def _savings_schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
             vol.Optional(
                 CONF_SAVINGS_START_DATE, description=_suggested(CONF_SAVINGS_START_DATE)
             ): selector.DateSelector(),
-            vol.Optional(CONF_SAVINGS_INVESTMENT, description=_suggested(CONF_SAVINGS_INVESTMENT)): selector.NumberSelector(
+            vol.Optional(
+                CONF_SAVINGS_INVESTMENT, description=_suggested(CONF_SAVINGS_INVESTMENT)
+            ): selector.NumberSelector(
                 selector.NumberSelectorConfig(min=0, step=0.01, mode=selector.NumberSelectorMode.BOX)
             ),
             vol.Optional(
@@ -379,7 +381,9 @@ class SolarPlannerSchedulerOptionsFlow(config_entries.OptionsFlow):
                 tariff_bands = _parse_tariff_bands(user_input["tariff_bands_text"])
             except _TariffParseError as err:
                 return self.async_show_form(
-                    step_id="edit_tariff", data_schema=_tariff_schema(user_input), errors={"tariff_bands_text": err.error_key}
+                    step_id="edit_tariff",
+                    data_schema=_tariff_schema(user_input),
+                    errors={"tariff_bands_text": err.error_key},
                 )
             new_data = {
                 **self.config_entry.data,
@@ -391,7 +395,9 @@ class SolarPlannerSchedulerOptionsFlow(config_entries.OptionsFlow):
         current = self.config_entry.data
         defaults = {
             **current,
-            "tariff_bands_text": _tariff_bands_to_text(current.get(CONF_TARIFF_BANDS) or [{"start": "00:00", "price": 0.22}]),
+            "tariff_bands_text": _tariff_bands_to_text(
+                current.get(CONF_TARIFF_BANDS) or [{"start": "00:00", "price": 0.22}]
+            ),
         }
         return self.async_show_form(step_id="edit_tariff", data_schema=_tariff_schema(defaults))
 
@@ -401,7 +407,9 @@ class SolarPlannerSchedulerOptionsFlow(config_entries.OptionsFlow):
             if user_input[CONF_SAVINGS_ENABLED]:
                 missing = {key: "required_for_savings" for key in required if user_input.get(key) in (None, "")}
                 if missing:
-                    return self.async_show_form(step_id="edit_savings", data_schema=_savings_schema(user_input), errors=missing)
+                    return self.async_show_form(
+                        step_id="edit_savings", data_schema=_savings_schema(user_input), errors=missing
+                    )
             # Every savings key is rewritten, so a cleared optional field really goes away.
             new_data = {**self.config_entry.data}
             for key in (CONF_SAVINGS_ENABLED, *required, CONF_SAVINGS_RESALE_START_DATE):
@@ -440,7 +448,9 @@ class SolarPlannerSchedulerOptionsFlow(config_entries.OptionsFlow):
             self._editing_device_name = user_input[CONF_NAME]
             return await self.async_step_device_detail()
         names = [d[CONF_NAME] for d in self._devices]
-        return self.async_show_form(step_id="manage_device", data_schema=vol.Schema({vol.Required(CONF_NAME): vol.In(names)}))
+        return self.async_show_form(
+            step_id="manage_device", data_schema=vol.Schema({vol.Required(CONF_NAME): vol.In(names)})
+        )
 
     async def async_step_device_detail(self, user_input: dict[str, Any] | None = None):
         """This device's own menu: its power sensor, and its programs (no more re-picking the
@@ -452,7 +462,8 @@ class SolarPlannerSchedulerOptionsFlow(config_entries.OptionsFlow):
         does (used below in add_program/edit_program/remove_program/edit_device_power_sensor).
         """
         return self.async_show_menu(
-            step_id="device_detail", menu_options=["edit_device_power_sensor", "add_program", "edit_program", "remove_program"]
+            step_id="device_detail",
+            menu_options=["edit_device_power_sensor", "add_program", "edit_program", "remove_program"],
         )
 
     async def async_step_edit_device_power_sensor(self, user_input: dict[str, Any] | None = None):
@@ -477,7 +488,9 @@ class SolarPlannerSchedulerOptionsFlow(config_entries.OptionsFlow):
             self._devices = [d for d in self._devices if d[CONF_NAME] != user_input[CONF_NAME]]
             return await self._finish_step("devices_menu")
         names = [d[CONF_NAME] for d in self._devices]
-        return self.async_show_form(step_id="remove_device", data_schema=vol.Schema({vol.Required(CONF_NAME): vol.In(names)}))
+        return self.async_show_form(
+            step_id="remove_device", data_schema=vol.Schema({vol.Required(CONF_NAME): vol.In(names)})
+        )
 
     async def async_step_reorder_devices(self, user_input: dict[str, Any] | None = None):
         """Device order is scheduling priority: earlier devices pick their slot first."""
@@ -507,7 +520,9 @@ class SolarPlannerSchedulerOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             existing_names = [p[CONF_NAME] for p in device.get(CONF_PROGRAMS, [])]
             if user_input["program_name"] in existing_names:
-                return self.async_show_form(step_id="add_program", data_schema=schema, errors={"program_name": "duplicate_program"})
+                return self.async_show_form(
+                    step_id="add_program", data_schema=schema, errors={"program_name": "duplicate_program"}
+                )
             self._new_program_name = user_input["program_name"]
             return await self.async_step_add_program_phases()
         return self.async_show_form(
@@ -533,7 +548,9 @@ class SolarPlannerSchedulerOptionsFlow(config_entries.OptionsFlow):
                 CONF_NAME: self._new_program_name,
                 CONF_POWER_PROFILE: phases,
                 CONF_AUTO_DAYS: user_input.get(CONF_AUTO_DAYS, []),
-                CONF_PHASE_CALIBRATION_RUNS: user_input.get(CONF_PHASE_CALIBRATION_RUNS, DEFAULT_PHASE_CALIBRATION_RUNS),
+                CONF_PHASE_CALIBRATION_RUNS: user_input.get(
+                    CONF_PHASE_CALIBRATION_RUNS, DEFAULT_PHASE_CALIBRATION_RUNS
+                ),
             }
             self._devices = [
                 {**d, CONF_PROGRAMS: [*d.get(CONF_PROGRAMS, []), new_program]} if d[CONF_NAME] == device_name else d
@@ -701,7 +718,9 @@ class SolarPlannerSchedulerOptionsFlow(config_entries.OptionsFlow):
             self._fixed_loads = [f for f in self._fixed_loads if f[CONF_NAME] != user_input[CONF_NAME]]
             return await self._finish_step("fixed_loads_menu")
         names = [f[CONF_NAME] for f in self._fixed_loads]
-        return self.async_show_form(step_id="remove_fixed_load", data_schema=vol.Schema({vol.Required(CONF_NAME): vol.In(names)}))
+        return self.async_show_form(
+            step_id="remove_fixed_load", data_schema=vol.Schema({vol.Required(CONF_NAME): vol.In(names)})
+        )
 
     async def _finish_step(self, return_to: str = "init"):
         """Persist the pending change and return to the menu instead of closing the flow.

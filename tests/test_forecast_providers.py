@@ -106,7 +106,8 @@ async def test_read_forecast_solar_points_parses_wh_hours_into_uniform_points(ha
         return _FakeIntegration()
 
     monkeypatch.setattr(
-        "custom_components.solar_planner_scheduler.forecast_providers.async_get_integration", _fake_async_get_integration
+        "custom_components.solar_planner_scheduler.forecast_providers.async_get_integration",
+        _fake_async_get_integration,
     )
 
     points = await _read_forecast_solar_points(hass, "entry123")
@@ -136,6 +137,7 @@ async def test_read_forecast_solar_points_survives_the_platform_hook_raising(has
     defaults runtime_data to None on a plain MockConfigEntry, so it doesn't reproduce the exact
     live AttributeError locally — this reproduces the failure mode directly instead).
     """
+
     class _FakePlatform:
         @staticmethod
         async def async_get_solar_forecast(hass, config_entry_id):
@@ -149,7 +151,8 @@ async def test_read_forecast_solar_points_survives_the_platform_hook_raising(has
         return _FakeIntegration()
 
     monkeypatch.setattr(
-        "custom_components.solar_planner_scheduler.forecast_providers.async_get_integration", _fake_async_get_integration
+        "custom_components.solar_planner_scheduler.forecast_providers.async_get_integration",
+        _fake_async_get_integration,
     )
 
     assert await _read_forecast_solar_points(hass, "entry123") == []
@@ -177,7 +180,9 @@ def test_discover_provider_entities_skips_a_disabled_entity(hass):
             "sensor.solcast_forecast_day_3": None,  # registered, but no state: disabled
         },
     )
-    assert _discover_provider_entities(hass, entry_id, "detailedForecast", "energy") == ["sensor.solcast_forecast_today"]
+    assert _discover_provider_entities(hass, entry_id, "detailedForecast", "energy") == [
+        "sensor.solcast_forecast_today"
+    ]
 
 
 def test_discover_provider_entities_ignores_entities_without_the_attribute(hass):
@@ -189,7 +194,9 @@ def test_discover_provider_entities_ignores_entities_without_the_attribute(hass)
             "sensor.solcast_api_used": {"unrelated": 3},
         },
     )
-    assert _discover_provider_entities(hass, entry_id, "detailedForecast", "energy") == ["sensor.solcast_forecast_today"]
+    assert _discover_provider_entities(hass, entry_id, "detailedForecast", "energy") == [
+        "sensor.solcast_forecast_today"
+    ]
 
 
 async def test_read_solcast_points_merges_every_enabled_entity_on_the_config_entry(hass):
@@ -213,7 +220,9 @@ async def test_read_solcast_points_merges_every_enabled_entity_on_the_config_ent
 async def test_read_helios_points_reads_the_discovered_entity(hass):
     point_time = datetime(2026, 8, 30, 10, 0, tzinfo=UTC)
     entry_id = register_provider_entities(
-        hass, "helios_forecast", {"sensor.helios_power_now": {"forecast": [{"datetime": point_time.isoformat(), "watts": 900.0}]}}
+        hass,
+        "helios_forecast",
+        {"sensor.helios_power_now": {"forecast": [{"datetime": point_time.isoformat(), "watts": 900.0}]}},
     )
 
     assert await _read_helios_points(hass, entry_id) == [{"time": point_time, "w": 900.0, "w10": 900.0, "w90": 900.0}]
@@ -231,7 +240,10 @@ async def test_read_helios_points_ignores_other_sensors_sharing_the_forecast_att
         "helios_forecast",
         {
             "sensor.helios_power_now": {"forecast": [{"datetime": point_time.isoformat(), "watts": 900.0}]},
-            "sensor.helios_cloud_cover": {"forecast": [{"datetime": point_time.isoformat(), "cloud_cover": 10.0}], "device_class": None},
+            "sensor.helios_cloud_cover": {
+                "forecast": [{"datetime": point_time.isoformat(), "cloud_cover": 10.0}],
+                "device_class": None,
+            },
         },
     )
 
@@ -260,7 +272,9 @@ async def test_resolve_forecast_history_entities_finds_the_helios_entity(hass):
         hass, "helios_forecast", {"sensor.helios_power_now": {"forecast": [{"datetime": "x", "watts": 1}]}}
     )
     data = {CONF_FORECAST_CONFIG_ENTRY_HELIOS: entry_id}
-    assert resolve_forecast_history_entities(hass, "own_entry", data) == {FORECAST_PROVIDER_HELIOS: "sensor.helios_power_now"}
+    assert resolve_forecast_history_entities(hass, "own_entry", data) == {
+        FORECAST_PROVIDER_HELIOS: "sensor.helios_power_now"
+    }
 
 
 async def test_resolve_forecast_history_entities_finds_the_solcast_power_now_entity(hass):
@@ -274,11 +288,15 @@ async def test_resolve_forecast_history_entities_finds_the_solcast_power_now_ent
     )
     data = {CONF_FORECAST_CONFIG_ENTRY_SOLCAST: entry_id}
 
-    assert resolve_forecast_history_entities(hass, "own_entry", data) == {FORECAST_PROVIDER_SOLCAST: "sensor.solcast_pv_forecast_power_now"}
+    assert resolve_forecast_history_entities(hass, "own_entry", data) == {
+        FORECAST_PROVIDER_SOLCAST: "sensor.solcast_pv_forecast_power_now"
+    }
 
 
 async def test_resolve_forecast_history_entities_omits_solcast_without_a_power_now_entity(hass):
-    entry_id = register_provider_entities(hass, "solcast_solar", {"sensor.solcast_pv_forecast_forecast_today": {"detailedForecast": []}})
+    entry_id = register_provider_entities(
+        hass, "solcast_solar", {"sensor.solcast_pv_forecast_forecast_today": {"detailedForecast": []}}
+    )
     data = {CONF_FORECAST_CONFIG_ENTRY_SOLCAST: entry_id}
 
     assert resolve_forecast_history_entities(hass, "own_entry", data) == {}
@@ -290,14 +308,20 @@ def test_resolve_forecast_history_entities_omits_solcast_for_a_nonexistent_confi
 
 
 async def test_resolve_forecast_history_entities_resolves_average_and_min_to_this_entrys_own_sensors(hass):
-    solcast_entry_id = register_provider_entities(hass, "solcast_solar", {"sensor.solcast_pv_forecast_power_now": {"unit": "W"}})
+    solcast_entry_id = register_provider_entities(
+        hass, "solcast_solar", {"sensor.solcast_pv_forecast_power_now": {"unit": "W"}}
+    )
     helios_entry_id = register_provider_entities(
         hass, "helios_forecast", {"sensor.helios_power_now": {"forecast": [{"datetime": "x", "watts": 1}]}}
     )
     own_entry_id = "own_entry"
     registry = er.async_get(hass)
-    registry.async_get_or_create("sensor", DOMAIN, f"{own_entry_id}_forecast_average_power_now", suggested_object_id="spf_average")
-    registry.async_get_or_create("sensor", DOMAIN, f"{own_entry_id}_forecast_min_power_now", suggested_object_id="spf_min")
+    registry.async_get_or_create(
+        "sensor", DOMAIN, f"{own_entry_id}_forecast_average_power_now", suggested_object_id="spf_average"
+    )
+    registry.async_get_or_create(
+        "sensor", DOMAIN, f"{own_entry_id}_forecast_min_power_now", suggested_object_id="spf_min"
+    )
     data = {CONF_FORECAST_CONFIG_ENTRY_SOLCAST: solcast_entry_id, CONF_FORECAST_CONFIG_ENTRY_HELIOS: helios_entry_id}
 
     result = resolve_forecast_history_entities(hass, own_entry_id, data)
@@ -312,12 +336,12 @@ async def test_resolve_forecast_history_entities_omits_average_and_min_with_only
     )
     own_entry_id = "own_entry"
     registry = er.async_get(hass)
-    registry.async_get_or_create("sensor", DOMAIN, f"{own_entry_id}_forecast_average_power_now", suggested_object_id="spf_average")
+    registry.async_get_or_create(
+        "sensor", DOMAIN, f"{own_entry_id}_forecast_average_power_now", suggested_object_id="spf_average"
+    )
     data = {CONF_FORECAST_CONFIG_ENTRY_HELIOS: helios_entry_id}
 
     result = resolve_forecast_history_entities(hass, own_entry_id, data)
 
     assert FORECAST_PROVIDER_AVERAGE not in result
     assert FORECAST_PROVIDER_MIN not in result
-
-

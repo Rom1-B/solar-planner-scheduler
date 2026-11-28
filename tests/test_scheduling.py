@@ -41,7 +41,9 @@ def mk_buckets(watts, start_hour=8):
 
 
 def mk_points(watts, start_hour=8):
-    return [{"time": DAY + timedelta(milliseconds=(start_hour * 2 + i) * BUCKET_MS), "w": w} for i, w in enumerate(watts)]
+    return [
+        {"time": DAY + timedelta(milliseconds=(start_hour * 2 + i) * BUCKET_MS), "w": w} for i, w in enumerate(watts)
+    ]
 
 
 def test_sunny_day_earliest_perfect_fit_slot_wins():
@@ -91,7 +93,9 @@ def test_max_simultaneous_power_stays_a_hard_filter_even_over_zero_deficit_candi
     watts = [3000, 3000, 3000, 3000]
     buckets = mk_buckets(watts)
     points = mk_points(watts)
-    others = [{"start": buckets[0]["start"], "end": buckets[0]["start"] + timedelta(milliseconds=BUCKET_MS), "power_w": 3900}]
+    others = [
+        {"start": buckets[0]["start"], "end": buckets[0]["start"] + timedelta(milliseconds=BUCKET_MS), "power_w": 3900}
+    ]
     item = {"power_w": 2000, "duration_min": 30}
     placement = find_best_placement(buckets, item, 4000, points, 0, others)
     assert placement.index != 0
@@ -146,13 +150,29 @@ def test_instant_deficit_wh_catches_a_spike_that_outpaces_the_ramping_forecast()
 
     start_early = t(9, 30)
     end_early = start_early + timedelta(minutes=60)
-    deficit_early = instant_deficit_wh(phase_segments({"profile": profile, "start": start_early, "end": end_early}), [], points, 0, start_early, end_early)
+    deficit_early = instant_deficit_wh(
+        phase_segments({"profile": profile, "start": start_early, "end": end_early}),
+        [],
+        points,
+        0,
+        start_early,
+        end_early,
+    )
     assert deficit_early > 0, "the 2200 W spike at 9:50-10:10 outpaces the forecast still ramping from 1000 to 2500 W"
 
     start_later = t(10, 0)
     end_later = start_later + timedelta(minutes=60)
-    deficit_later = instant_deficit_wh(phase_segments({"profile": profile, "start": start_later, "end": end_later}), [], points, 0, start_later, end_later)
-    assert deficit_later == 0, "delaying 30 min moves the spike to 10:20-10:40, where the forecast has already caught up"
+    deficit_later = instant_deficit_wh(
+        phase_segments({"profile": profile, "start": start_later, "end": end_later}),
+        [],
+        points,
+        0,
+        start_later,
+        end_later,
+    )
+    assert deficit_later == 0, (
+        "delaying 30 min moves the spike to 10:20-10:40, where the forecast has already caught up"
+    )
 
     buckets = [{"start": t(9, 30)}, {"start": t(10, 0)}, {"start": t(10, 30)}]
     item = {"power_w": 800, "profile": profile, "duration_min": 60}
@@ -371,7 +391,11 @@ def test_price_at_returns_the_neutral_price_when_no_tariff_bands():
 
 
 def test_price_at_resolves_the_active_band():
-    tariff_bands = [{"start": "00:00", "price": 0.20}, {"start": "07:00", "price": 0.15}, {"start": "22:00", "price": 0.30}]
+    tariff_bands = [
+        {"start": "00:00", "price": 0.20},
+        {"start": "07:00", "price": 0.15},
+        {"start": "22:00", "price": 0.30},
+    ]
     assert price_at(t(8, 0), tariff_bands) == 0.15
     assert price_at(t(23, 0), tariff_bands) == 0.30
 
@@ -561,7 +585,38 @@ def test_discover_power_levels_collapses_a_continuously_fluctuating_load_to_a_ha
     levels, one per fluctuation, useless as a phase count. Not asserting the exact levels (real,
     noisy data), just that it stays coarse.
     """
-    watts = [11, 11, 0, 2112, 111, 84, 104, 52, 103, 103, 97, 97, 140, 228, 20, 74, 54, 73, 13, 88, 121, 0, 20, 3, 53, 62, 104, 14, 121, 14]
+    watts = [
+        11,
+        11,
+        0,
+        2112,
+        111,
+        84,
+        104,
+        52,
+        103,
+        103,
+        97,
+        97,
+        140,
+        228,
+        20,
+        74,
+        54,
+        73,
+        13,
+        88,
+        121,
+        0,
+        20,
+        3,
+        53,
+        62,
+        104,
+        14,
+        121,
+        14,
+    ]
     trace = [(t(8, i), w) for i, w in enumerate(watts)]
     assert len(discover_power_levels(trace)) <= 5
 

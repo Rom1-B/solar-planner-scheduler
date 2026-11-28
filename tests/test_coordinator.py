@@ -316,7 +316,9 @@ async def test_set_program_active_does_not_touch_config_entry_options(hass):
 async def test_deactivating_a_program_clears_any_committed_slot(hass):
     coordinator = _coordinator(hass)
     now = dt_util.now()
-    _seed_committed(coordinator, "lave_linge", "Eco", DeviceSchedule("lave_linge", now, now + timedelta(minutes=30), 95))
+    _seed_committed(
+        coordinator, "lave_linge", "Eco", DeviceSchedule("lave_linge", now, now + timedelta(minutes=30), 95)
+    )
 
     await coordinator.async_set_program_active("lave_linge", "Eco", False)
     await _flush(coordinator)
@@ -421,7 +423,11 @@ async def test_clear_forced_start_drops_both_pending_and_committed(hass):
     coordinator = _coordinator(hass)
     now = dt_util.now()
     _seed_committed(
-        coordinator, "lave_linge", "Eco", DeviceSchedule("lave_linge", now, now + timedelta(minutes=30), 95), forced=True
+        coordinator,
+        "lave_linge",
+        "Eco",
+        DeviceSchedule("lave_linge", now, now + timedelta(minutes=30), 95),
+        forced=True,
     )
     await coordinator.async_set_forced_start("lave_linge", "Eco", now + timedelta(hours=1))
     await _flush(coordinator)
@@ -443,9 +449,19 @@ def test_reusable_committed_reuses_an_imminent_slot(hass):
     end = start + timedelta(minutes=30)
     _seed_committed(coordinator, "lave_linge", "Eco", DeviceSchedule("lave_linge", start, end, 95))
 
-    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed("lave_linge", "Eco", {}, 30, now, [])
+    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed(
+        "lave_linge", "Eco", {}, 30, now, []
+    )
 
-    assert slot == {"start": start, "end": end, "coverage_pct": 95, "forced": False, "cost": None, "savings": None, "seen_running": False}
+    assert slot == {
+        "start": start,
+        "end": end,
+        "coverage_pct": 95,
+        "forced": False,
+        "cost": None,
+        "savings": None,
+        "seen_running": False,
+    }
     assert forced is False
     assert should_search is False
     assert dormant is False
@@ -458,7 +474,9 @@ def test_reusable_committed_searches_when_the_target_is_far_off(hass):
     end = start + timedelta(minutes=30)
     _seed_committed(coordinator, "lave_linge", "Eco", DeviceSchedule("lave_linge", start, end, 95))
 
-    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed("lave_linge", "Eco", {}, 30, now, [])
+    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed(
+        "lave_linge", "Eco", {}, 30, now, []
+    )
 
     assert should_search is True
     assert dormant is False
@@ -470,7 +488,9 @@ def test_reusable_committed_searches_when_nothing_is_committed_yet(hass):
     coordinator = _coordinator(hass)
     now = datetime(2026, 8, 30, 9, 13, tzinfo=UTC)
 
-    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed("lave_linge", "Eco", {}, 30, now, [])
+    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed(
+        "lave_linge", "Eco", {}, 30, now, []
+    )
 
     assert should_search is True
     assert dormant is False
@@ -480,9 +500,13 @@ def test_reusable_committed_searches_when_the_program_duration_changed(hass):
     coordinator = _coordinator(hass)
     now = datetime(2026, 8, 30, 9, 13, tzinfo=UTC)
     start = now + timedelta(minutes=2)
-    _seed_committed(coordinator, "lave_linge", "Eco", DeviceSchedule("lave_linge", start, start + timedelta(minutes=30), 95))
+    _seed_committed(
+        coordinator, "lave_linge", "Eco", DeviceSchedule("lave_linge", start, start + timedelta(minutes=30), 95)
+    )
 
-    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed("lave_linge", "Eco", {}, 60, now, [])
+    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed(
+        "lave_linge", "Eco", {}, 60, now, []
+    )
 
     assert should_search is True
 
@@ -496,9 +520,19 @@ def test_reusable_committed_keeps_showing_an_elapsed_slot_on_the_same_day(hass):
     end = start + timedelta(minutes=30)
     _seed_committed(coordinator, "lave_linge", "Eco", DeviceSchedule("lave_linge", start, end, 95))
 
-    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed("lave_linge", "Eco", {}, 30, now, [])
+    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed(
+        "lave_linge", "Eco", {}, 30, now, []
+    )
 
-    assert slot == {"start": start, "end": end, "coverage_pct": 95, "forced": False, "cost": None, "savings": None, "seen_running": False}
+    assert slot == {
+        "start": start,
+        "end": end,
+        "coverage_pct": 95,
+        "forced": False,
+        "cost": None,
+        "savings": None,
+        "seen_running": False,
+    }
     assert should_search is False
     assert dormant is False
 
@@ -512,9 +546,19 @@ def test_reusable_committed_keeps_showing_an_elapsed_slot_even_if_duration_was_r
     end = start + timedelta(minutes=30)
     _seed_committed(coordinator, "lave_linge", "Eco", DeviceSchedule("lave_linge", start, end, 95))
 
-    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed("lave_linge", "Eco", {}, 45, now, [])
+    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed(
+        "lave_linge", "Eco", {}, 45, now, []
+    )
 
-    assert slot == {"start": start, "end": end, "coverage_pct": 95, "forced": False, "cost": None, "savings": None, "seen_running": False}
+    assert slot == {
+        "start": start,
+        "end": end,
+        "coverage_pct": 95,
+        "forced": False,
+        "cost": None,
+        "savings": None,
+        "seen_running": False,
+    }
     assert should_search is False
     assert dormant is False
 
@@ -529,9 +573,19 @@ def test_reusable_committed_stays_in_progress_for_a_slot_crossing_midnight(hass)
     _seed_committed(coordinator, "lave_linge", "Eco", DeviceSchedule("lave_linge", start, end, 95))
     now = datetime(2026, 8, 30, 0, 30, tzinfo=UTC)  # in progress, day already rolled over
 
-    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed("lave_linge", "Eco", {}, 90, now, [])
+    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed(
+        "lave_linge", "Eco", {}, 90, now, []
+    )
 
-    assert slot == {"start": start, "end": end, "coverage_pct": 95, "forced": False, "cost": None, "savings": None, "seen_running": False}
+    assert slot == {
+        "start": start,
+        "end": end,
+        "coverage_pct": 95,
+        "forced": False,
+        "cost": None,
+        "savings": None,
+        "seen_running": False,
+    }
     assert should_search is False
     assert dormant is False
 
@@ -539,7 +593,9 @@ def test_reusable_committed_stays_in_progress_for_a_slot_crossing_midnight(hass)
 def test_reusable_committed_continues_the_recurring_schedule_on_an_auto_day(hass):
     coordinator = _coordinator(hass)
     start = datetime(2026, 8, 29, 13, 0, tzinfo=UTC)  # Saturday
-    _seed_committed(coordinator, "lave_linge", "Eco", DeviceSchedule("lave_linge", start, start + timedelta(minutes=30), 95))
+    _seed_committed(
+        coordinator, "lave_linge", "Eco", DeviceSchedule("lave_linge", start, start + timedelta(minutes=30), 95)
+    )
 
     now = datetime(2026, 8, 30, 9, 13, tzinfo=UTC)  # Sunday
     slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed(
@@ -555,10 +611,14 @@ def test_reusable_committed_stays_dormant_on_a_non_auto_day(hass):
     own — they stay dormant until toggled again."""
     coordinator = _coordinator(hass)
     start = datetime(2026, 8, 29, 13, 0, tzinfo=UTC)
-    _seed_committed(coordinator, "lave_linge", "Eco", DeviceSchedule("lave_linge", start, start + timedelta(minutes=30), 95))
+    _seed_committed(
+        coordinator, "lave_linge", "Eco", DeviceSchedule("lave_linge", start, start + timedelta(minutes=30), 95)
+    )
 
     now = datetime(2026, 8, 30, 9, 13, tzinfo=UTC)
-    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed("lave_linge", "Eco", {}, 30, now, [])
+    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed(
+        "lave_linge", "Eco", {}, 30, now, []
+    )
 
     assert dormant is True
     assert should_search is False
@@ -569,10 +629,16 @@ def test_reusable_committed_keeps_a_forced_slot_locked_even_far_in_the_future(ha
     now = datetime(2026, 8, 30, 9, 13, tzinfo=UTC)
     start = now + timedelta(hours=6)  # nowhere near imminent
     _seed_committed(
-        coordinator, "lave_linge", "Eco", DeviceSchedule("lave_linge", start, start + timedelta(minutes=30), 80), forced=True
+        coordinator,
+        "lave_linge",
+        "Eco",
+        DeviceSchedule("lave_linge", start, start + timedelta(minutes=30), 80),
+        forced=True,
     )
 
-    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed("lave_linge", "Eco", {}, 30, now, [])
+    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed(
+        "lave_linge", "Eco", {}, 30, now, []
+    )
 
     assert should_search is False
     assert forced is True
@@ -587,7 +653,9 @@ def test_reusable_committed_unlocks_when_a_power_sensor_shows_it_never_started(h
     hass.states.async_set("sensor.lave_linge_power", "0")
 
     device = {CONF_POWER_SENSOR: "sensor.lave_linge_power"}
-    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed("lave_linge", "Eco", device, 30, now, [])
+    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed(
+        "lave_linge", "Eco", device, 30, now, []
+    )
 
     assert should_search is True
     assert failed_to_start is True
@@ -604,7 +672,9 @@ def test_reusable_committed_keeps_a_just_started_slot_while_its_device_is_still_
     hass.states.async_set("sensor.prise_dryfix_power", "0")
 
     device = {CONF_POWER_SENSOR: "sensor.prise_dryfix_power"}
-    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed("dryfix", "Session", device, 40, now, [])
+    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed(
+        "dryfix", "Session", device, 40, now, []
+    )
 
     assert should_search is False
     assert failed_to_start is False
@@ -622,7 +692,9 @@ def test_reusable_committed_ignores_the_power_sensor_when_forced(hass):
     hass.states.async_set("sensor.lave_linge_power", "0")
 
     device = {CONF_POWER_SENSOR: "sensor.lave_linge_power"}
-    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed("lave_linge", "Eco", device, 30, now, [])
+    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed(
+        "lave_linge", "Eco", device, 30, now, []
+    )
 
     assert should_search is False
     assert failed_to_start is False
@@ -641,7 +713,9 @@ def test_reusable_committed_does_not_unlock_once_seen_running(hass):
     hass.states.async_set("sensor.lave_linge_power", "0")  # idle now, but already confirmed running
 
     device = {CONF_POWER_SENSOR: "sensor.lave_linge_power"}
-    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed("lave_linge", "Eco", device, 150, now, [])
+    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed(
+        "lave_linge", "Eco", device, 150, now, []
+    )
 
     assert should_search is False
     assert failed_to_start is False
@@ -722,7 +796,9 @@ async def test_a_short_real_cycle_does_not_get_flagged_as_failed_to_start_later(
     await coordinator._update_seen_running(
         "pac", "Eau chaude", device, item, 150, [], 0.0, [], DEFAULT_IDLE_POWER_THRESHOLD, later
     )
-    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed("pac", "Eau chaude", device, 150, later, [])
+    slot, forced, should_search, dormant, failed_to_start = coordinator._reusable_committed(
+        "pac", "Eau chaude", device, 150, later, []
+    )
 
     assert should_search is False
     assert failed_to_start is False
@@ -738,7 +814,16 @@ async def test_early_power_detection_recalibrates_the_committed_start(hass):
     now = start - timedelta(minutes=30)
 
     await coordinator._update_seen_running(
-        "pac", "Eau chaude", {CONF_POWER_SENSOR: "sensor.pac_power"}, item, 150, [], 0.0, [], DEFAULT_IDLE_POWER_THRESHOLD, now
+        "pac",
+        "Eau chaude",
+        {CONF_POWER_SENSOR: "sensor.pac_power"},
+        item,
+        150,
+        [],
+        0.0,
+        [],
+        DEFAULT_IDLE_POWER_THRESHOLD,
+        now,
     )
 
     committed = coordinator._get_committed("pac", "Eau chaude")
@@ -758,7 +843,16 @@ async def test_late_power_detection_within_tolerance_also_recalibrates(hass):
     now = start + timedelta(minutes=10)
 
     await coordinator._update_seen_running(
-        "pac", "Eau chaude", {CONF_POWER_SENSOR: "sensor.pac_power"}, item, 150, [], 0.0, [], DEFAULT_IDLE_POWER_THRESHOLD, now
+        "pac",
+        "Eau chaude",
+        {CONF_POWER_SENSOR: "sensor.pac_power"},
+        item,
+        150,
+        [],
+        0.0,
+        [],
+        DEFAULT_IDLE_POWER_THRESHOLD,
+        now,
     )
 
     committed = coordinator._get_committed("pac", "Eau chaude")
@@ -778,7 +872,16 @@ async def test_power_detection_well_after_the_planned_start_still_recalibrates(h
     now = start + timedelta(minutes=50)
 
     await coordinator._update_seen_running(
-        "pac", "Eau chaude", {CONF_POWER_SENSOR: "sensor.pac_power"}, item, 150, [], 0.0, [], DEFAULT_IDLE_POWER_THRESHOLD, now
+        "pac",
+        "Eau chaude",
+        {CONF_POWER_SENSOR: "sensor.pac_power"},
+        item,
+        150,
+        [],
+        0.0,
+        [],
+        DEFAULT_IDLE_POWER_THRESHOLD,
+        now,
     )
 
     committed = coordinator._get_committed("pac", "Eau chaude")
@@ -796,7 +899,16 @@ async def test_power_detection_well_before_the_window_does_nothing(hass):
     now = start - timedelta(minutes=50)
 
     await coordinator._update_seen_running(
-        "pac", "Eau chaude", {CONF_POWER_SENSOR: "sensor.pac_power"}, item, 150, [], 0.0, [], DEFAULT_IDLE_POWER_THRESHOLD, now
+        "pac",
+        "Eau chaude",
+        {CONF_POWER_SENSOR: "sensor.pac_power"},
+        item,
+        150,
+        [],
+        0.0,
+        [],
+        DEFAULT_IDLE_POWER_THRESHOLD,
+        now,
     )
 
     committed = coordinator._get_committed("pac", "Eau chaude")
@@ -815,7 +927,16 @@ async def test_power_detection_in_the_imminent_window_recalibrates_without_forci
     now = start - timedelta(minutes=3)
 
     await coordinator._update_seen_running(
-        "pac", "Eau chaude", {CONF_POWER_SENSOR: "sensor.pac_power"}, item, 150, [], 0.0, [], DEFAULT_IDLE_POWER_THRESHOLD, now
+        "pac",
+        "Eau chaude",
+        {CONF_POWER_SENSOR: "sensor.pac_power"},
+        item,
+        150,
+        [],
+        0.0,
+        [],
+        DEFAULT_IDLE_POWER_THRESHOLD,
+        now,
     )
 
     committed = coordinator._get_committed("pac", "Eau chaude")
@@ -983,7 +1104,9 @@ def _device_with_power_sensor(power_w=200, duration_min=60):
 
 async def test_a_fresh_search_records_a_standby_sample_when_the_device_looks_idle(hass):
     solcast_entry_id = register_provider_entities(
-        hass, "solcast_solar", {"sensor.forecast": {"detailedForecast": [{"period_start": dt_util.now(), "pv_estimate": 3.0}]}}
+        hass,
+        "solcast_solar",
+        {"sensor.forecast": {"detailedForecast": [{"period_start": dt_util.now(), "pv_estimate": 3.0}]}},
     )
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -1080,7 +1203,9 @@ def _active_coordinator_with_sensor(hass, **kwargs) -> SolarPlannerSchedulerCoor
 def test_program_started_follows_real_power_detection_not_the_window(hass):
     coordinator = _active_coordinator_with_sensor(hass)
     start = datetime(2026, 11, 28, 10, 15, tzinfo=UTC)
-    _seed_committed(coordinator, "lave_linge", "Eco", DeviceSchedule("lave_linge", start, start + timedelta(minutes=150), 80))
+    _seed_committed(
+        coordinator, "lave_linge", "Eco", DeviceSchedule("lave_linge", start, start + timedelta(minutes=150), 80)
+    )
 
     assert coordinator.program_started("lave_linge", "Eco") is False
 
@@ -1095,7 +1220,9 @@ def test_program_started_follows_real_power_detection_not_the_window(hass):
 def test_program_started_is_unknown_without_a_power_sensor(hass):
     coordinator = _coordinator(hass)
     start = datetime(2026, 11, 28, 10, 15, tzinfo=UTC)
-    _seed_committed(coordinator, "lave_vaisselle", "Eco", DeviceSchedule("lave_vaisselle", start, start + timedelta(minutes=90), 80))
+    _seed_committed(
+        coordinator, "lave_vaisselle", "Eco", DeviceSchedule("lave_vaisselle", start, start + timedelta(minutes=90), 80)
+    )
 
     assert coordinator.program_started("lave_vaisselle", "Eco") is None
 
@@ -1460,7 +1587,9 @@ async def test_no_forecast_data_does_not_shift_an_already_forced_slot(hass):
 
 async def test_activating_a_program_searches_immediately_regardless_of_auto_days(hass):
     solcast_entry_id = register_provider_entities(
-        hass, "solcast_solar", {"sensor.forecast": {"detailedForecast": [{"period_start": dt_util.now(), "pv_estimate": 3.0}]}}
+        hass,
+        "solcast_solar",
+        {"sensor.forecast": {"detailedForecast": [{"period_start": dt_util.now(), "pv_estimate": 3.0}]}},
     )
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -1515,7 +1644,9 @@ async def test_reactivating_a_dormant_on_demand_program_searches_fresh_not_dorma
     it "wouldn't stay on" no matter how it was toggled (UI, direct service call, didn't matter).
     """
     solcast_entry_id = register_provider_entities(
-        hass, "solcast_solar", {"sensor.forecast": {"detailedForecast": [{"period_start": dt_util.now(), "pv_estimate": 3.0}]}}
+        hass,
+        "solcast_solar",
+        {"sensor.forecast": {"detailedForecast": [{"period_start": dt_util.now(), "pv_estimate": 3.0}]}},
     )
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -1648,7 +1779,9 @@ async def test_async_update_data_falls_back_when_the_stored_source_is_no_longer_
 async def test_async_update_data_averages_every_resolved_provider_when_average_selected(hass):
     now = dt_util.now()
     solcast_entry_id = register_provider_entities(
-        hass, "solcast_solar", {"sensor.forecast_today": {"detailedForecast": [{"period_start": now, "pv_estimate": 1.0}]}}
+        hass,
+        "solcast_solar",
+        {"sensor.forecast_today": {"detailedForecast": [{"period_start": now, "pv_estimate": 1.0}]}},
     )
     helios_entry_id = _helios_entry(hass, watts=3000.0, at=now)
     entry = MockConfigEntry(
@@ -1675,7 +1808,9 @@ async def test_async_update_data_averages_every_resolved_provider_when_average_s
 async def test_async_update_data_takes_the_minimum_across_every_resolved_provider_when_min_selected(hass):
     now = dt_util.now()
     solcast_entry_id = register_provider_entities(
-        hass, "solcast_solar", {"sensor.forecast_today": {"detailedForecast": [{"period_start": now, "pv_estimate": 1.0}]}}
+        hass,
+        "solcast_solar",
+        {"sensor.forecast_today": {"detailedForecast": [{"period_start": now, "pv_estimate": 1.0}]}},
     )
     helios_entry_id = _helios_entry(hass, watts=3000.0, at=now)
     entry = MockConfigEntry(
@@ -1700,7 +1835,7 @@ async def test_async_update_data_takes_the_minimum_across_every_resolved_provide
 
 
 async def test_async_update_data_falls_back_from_average_when_only_one_provider_resolves(hass):
-    """"Average" stored as the active choice but only one provider is still configured: falls back
+    """ "Average" stored as the active choice but only one provider is still configured: falls back
     to that one provider, same repli mechanism as any other stale choice, no exception.
     """
     helios_entry_id = _helios_entry(hass)
@@ -1728,7 +1863,9 @@ async def test_average_and_min_power_now_are_computed_regardless_of_the_active_s
     """
     now = dt_util.now()
     solcast_entry_id = register_provider_entities(
-        hass, "solcast_solar", {"sensor.forecast_today": {"detailedForecast": [{"period_start": now, "pv_estimate": 1.0}]}}
+        hass,
+        "solcast_solar",
+        {"sensor.forecast_today": {"detailedForecast": [{"period_start": now, "pv_estimate": 1.0}]}},
     )
     helios_entry_id = _helios_entry(hass, watts=3000.0, at=now)
     entry = MockConfigEntry(
@@ -1820,7 +1957,8 @@ async def test_async_update_data_reads_forecast_solar_via_the_energy_platform_ho
         return _FakeIntegration()
 
     monkeypatch.setattr(
-        "custom_components.solar_planner_scheduler.forecast_providers.async_get_integration", _fake_async_get_integration
+        "custom_components.solar_planner_scheduler.forecast_providers.async_get_integration",
+        _fake_async_get_integration,
     )
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -2196,7 +2334,9 @@ async def test_a_forced_slot_is_seen_by_devices_earlier_in_config_order(hass):
     forecast = [{"period_start": now + timedelta(minutes=i * 5), "pv_estimate": 0} for i in range(7 * 12)]
     for row in forecast:
         row["pv_estimate"] = watts(row["period_start"])
-    solcast_entry_id = register_provider_entities(hass, "solcast_solar", {"sensor.forecast": {"detailedForecast": forecast}})
+    solcast_entry_id = register_provider_entities(
+        hass, "solcast_solar", {"sensor.forecast": {"detailedForecast": forecast}}
+    )
     program = {
         CONF_POWER_PROFILE: [{"minutes": 30, "power_w": 100}],
         CONF_DURATION_MIN: 30,
@@ -2231,7 +2371,11 @@ async def test_a_forced_slot_is_seen_by_devices_earlier_in_config_order(hass):
 
 
 def _fixed_load(name="PAC", start_time="12:00:00", minutes=60, power_w=2000.0):
-    return {CONF_NAME: name, CONF_START_TIME: start_time, CONF_POWER_PROFILE: [{CONF_MINUTES: minutes, CONF_POWER_W: power_w}]}
+    return {
+        CONF_NAME: name,
+        CONF_START_TIME: start_time,
+        CONF_POWER_PROFILE: [{CONF_MINUTES: minutes, CONF_POWER_W: power_w}],
+    }
 
 
 async def test_fixed_load_cost_is_computed_when_tariff_tracking_is_enabled(hass):
@@ -2493,7 +2637,9 @@ def _register_plug(hass, sensors, with_device=True):
     device_id = None
     if with_device:
         device_id = (
-            dr.async_get(hass).async_get_or_create(config_entry_id=plug_entry.entry_id, identifiers={("test", "plug")}).id
+            dr.async_get(hass)
+            .async_get_or_create(config_entry_id=plug_entry.entry_id, identifiers={("test", "plug")})
+            .id
         )
     registry = er.async_get(hass)
     for object_id, (device_class, original_name) in sensors.items():
@@ -2551,7 +2697,10 @@ async def test_async_track_run_progress_records_the_energy_meter_in_kwh_as_wh(ha
     _register_plug(hass, {"lave_linge_power": ("power", "Power"), "lave_linge_energy": ("energy", "Energy")})
     now = datetime(2026, 9, 8, 12, 10, tzinfo=UTC)
     _seed_committed(
-        coordinator, "lave_linge", "Eco", DeviceSchedule("lave_linge", now - timedelta(minutes=5), now + timedelta(minutes=25), 80)
+        coordinator,
+        "lave_linge",
+        "Eco",
+        DeviceSchedule("lave_linge", now - timedelta(minutes=5), now + timedelta(minutes=25), 80),
     )
     hass.states.async_set("sensor.lave_linge_power", "1590")
     hass.states.async_set("sensor.lave_linge_energy", "12.5", {"unit_of_measurement": "kWh"})
@@ -2746,8 +2895,7 @@ async def test_async_track_run_progress_bootstraps_a_multi_phase_profile_from_a_
     end = start + timedelta(minutes=60)
     _seed_committed(coordinator, "lave_linge", "Eco", DeviceSchedule("lave_linge", start, end, 80))
     trace = [
-        {"t": (start + timedelta(minutes=i)).isoformat(), "w": w}
-        for i, w in enumerate([1000.0] * 10 + [5.0] * 51)
+        {"t": (start + timedelta(minutes=i)).isoformat(), "w": w} for i, w in enumerate([1000.0] * 10 + [5.0] * 51)
     ]
     coordinator._state["lave_linge"]["Eco"]["run_trace"] = trace
 

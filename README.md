@@ -87,6 +87,7 @@ Integration-wide:
 | `select.solar_planner_scheduler_forecast_source` | Which forecast drives scheduling, including "Average"/"Min" blends with several providers. |
 | `sensor.solar_planner_scheduler_current_price` | Live €/kWh price (tariff tracking on), usable as the Energy dashboard's grid cost entity. |
 | `sensor.solar_planner_scheduler_savings` | Money earned by solar since installation (solar tracking on). See below. |
+| `sensor.solar_planner_scheduler_forecast_surplus` | Forecast solar left once planned programs and fixed loads are served, in W. Attribute `forecast`: 5 min steps over the next 4 hours (`time`, `solar_w`, `load_w`, `surplus_w`), each the worst value inside its step, to run an unplanned load (e.g. a dehumidifier) between program peaks. |
 
 <details>
 <summary>How savings and payback are computed</summary>

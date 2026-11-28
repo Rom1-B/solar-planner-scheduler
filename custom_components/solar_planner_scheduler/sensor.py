@@ -55,6 +55,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
             CurrentPriceSensor(coordinator, entry),
             AverageForecastPowerNowSensor(coordinator, entry),
             MinForecastPowerNowSensor(coordinator, entry),
+            ForecastSurplusSensor(coordinator, entry),
             SolarSavingsSensor(hass, entry),
         ]
     )
@@ -88,7 +89,9 @@ class BaseConfigSensor(CoordinatorEntity[SolarPlannerSchedulerCoordinator], Sens
                 CONF_START_TIME: load[CONF_START_TIME],
                 "power_profile": load[CONF_POWER_PROFILE],
                 "estimated_cost": self.coordinator.fixed_load_cost(load[CONF_NAME]) if price_tracking_enabled else None,
-                "estimated_savings": self.coordinator.fixed_load_savings(load[CONF_NAME]) if price_tracking_enabled else None,
+                "estimated_savings": self.coordinator.fixed_load_savings(load[CONF_NAME])
+                if price_tracking_enabled
+                else None,
                 "currency": self.coordinator.hass.config.currency if price_tracking_enabled else None,
             }
             for load in self._entry.options.get(CONF_FIXED_LOADS, [])
@@ -111,7 +114,9 @@ class BaseConfigSensor(CoordinatorEntity[SolarPlannerSchedulerCoordinator], Sens
             "fixed_loads": fixed_loads,
             "devices": devices,
             "theoretical_forecast": self.coordinator.theoretical_forecast_points(),
-            "forecast_history_entities": resolve_forecast_history_entities(self.coordinator.hass, self._entry.entry_id, data),
+            "forecast_history_entities": resolve_forecast_history_entities(
+                self.coordinator.hass, self._entry.entry_id, data
+            ),
         }
 
 
@@ -185,6 +190,35 @@ class MinForecastPowerNowSensor(_CombinedForecastPowerNowSensor):
         return self.coordinator.min_forecast_power_now()
 
 
+class ForecastSurplusSensor(CoordinatorEntity[SolarPlannerSchedulerCoordinator], SensorEntity):
+    """Forecast solar left over once planned programs and fixed loads are served, for driving an
+    unplanned flexible load (e.g. a dehumidifier) between program peaks. State is the current step;
+    `forecast` holds 5 min steps over the next hours, left out of the recorder.
+    """
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_native_unit_of_measurement = "W"
+    _unrecorded_attributes = frozenset({"forecast"})
+
+    def __init__(self, coordinator: SolarPlannerSchedulerCoordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{entry.entry_id}_forecast_surplus"
+        self._attr_name = "Solar Planner Scheduler forecast surplus"
+
+    def _forecast(self) -> list[dict]:
+        return self.coordinator.forecast_surplus(dt_util.now())
+
+    @property
+    def native_value(self) -> int | None:
+        forecast = self._forecast()
+        return forecast[0]["surplus_w"] if forecast else None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {"forecast": [{**e, "time": e["time"].isoformat()} for e in self._forecast()]}
+
+
 class SolarSavingsSensor(SensorEntity):
     """Money gained from solar since the installation date (self-consumption savings plus resale),
     with payback attributes, all derived from the Energy dashboard's configuration.
@@ -230,9 +264,7 @@ class SolarSavingsSensor(SensorEntity):
             statistics_during_period, self.hass, start, None, ids, "hour", units, types
         )
         return {
-            statistic_id: [
-                {**row, "start": dt_util.as_local(dt_util.utc_from_timestamp(row["start"]))} for row in rows
-            ]
+            statistic_id: [{**row, "start": dt_util.as_local(dt_util.utc_from_timestamp(row["start"]))} for row in rows]
             for statistic_id, rows in stats.items()
         }
 

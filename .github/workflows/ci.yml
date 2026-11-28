@@ -27,6 +27,7 @@ jobs:
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
       - run: ruff check .
+      - run: ruff format --check .
       - run: |
           printf "## Python coverage\n\n" >> "$GITHUB_STEP_SUMMARY"
           pytest tests/ --cov=custom_components/solar_planner_scheduler --cov-report=term \

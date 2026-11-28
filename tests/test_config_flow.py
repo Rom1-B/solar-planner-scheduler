@@ -78,9 +78,7 @@ async def test_add_program_phases_parses_valid_multiline_text(hass, enable_custo
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"program_name": "Eco coton"})
     assert result["step_id"] == "add_program_phases"
 
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"phases": "20min@150W\n45min@1800W"}
-    )
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"phases": "20min@150W\n45min@1800W"})
     # Loops back to the device's own menu, not the top-level menu.
     assert result["type"] == "menu"
     assert result["step_id"] == "device_detail"
@@ -317,7 +315,9 @@ async def test_reorder_devices_rewrites_the_device_order(hass, enable_custom_int
 
     result = await _open_reorder(hass, entry)
     assert result["step_id"] == "reorder_devices"
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {"order": "pac\ncuisine\n lave_linge \n"})
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"order": "pac\ncuisine\n lave_linge \n"}
+    )
 
     assert result["type"] == "menu"
     assert [d[CONF_NAME] for d in entry.options[CONF_DEVICES]] == ["pac", "cuisine", "lave_linge"]
@@ -549,9 +549,7 @@ async def test_add_fixed_load_schedule_with_an_explicit_end_marker(hass, enable_
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "add_fixed_load"})
     result = await hass.config_entries.options.async_configure(result["flow_id"], {CONF_NAME: "PAC"})
 
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"schedule": "07:00@100W\n22:00@0W"}
-    )
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"schedule": "07:00@100W\n22:00@0W"})
     assert result["type"] == "menu"
 
     load = entry.options[CONF_FIXED_LOADS][0]
@@ -656,12 +654,16 @@ async def test_edit_device_prefills_and_replaces_power_sensor_in_place(hass, ena
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "manage_device"})
     result = await hass.config_entries.options.async_configure(result["flow_id"], {CONF_NAME: "PAC"})
     assert result["step_id"] == "device_detail"
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "edit_device_power_sensor"})
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "edit_device_power_sensor"}
+    )
     assert result["step_id"] == "edit_device_power_sensor"
     key = next(k for k in result["data_schema"].schema if str(k) == CONF_POWER_SENSOR)
     assert key.description["suggested_value"] == "sensor.old_power"
 
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {CONF_POWER_SENSOR: "sensor.new_power"})
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_POWER_SENSOR: "sensor.new_power"}
+    )
     assert result["type"] == "menu"
 
     device = entry.options[CONF_DEVICES][0]

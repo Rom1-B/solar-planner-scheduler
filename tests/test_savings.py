@@ -178,7 +178,9 @@ def _entry_data(**overrides) -> dict:
     }
 
 
-async def _refreshed_sensor(hass, monkeypatch, data: dict, prefs: dict | None, stats: dict) -> tuple[SolarSavingsSensor, list]:
+async def _refreshed_sensor(
+    hass, monkeypatch, data: dict, prefs: dict | None, stats: dict
+) -> tuple[SolarSavingsSensor, list]:
     """Run async_refresh_savings() against canned Energy prefs and recorder rows (the real
     recorder's shape: `start` as a UTC timestamp float), returning the sensor and the
     statistics_during_period() calls made."""
@@ -229,7 +231,12 @@ async def test_savings_sensor_sums_self_consumption_and_resale_from_energy_prefs
     assert attrs["investment"] == 10900.0
     energy_call, price_call = calls
     assert energy_call[0].date() == date(2026, 7, 29)
-    assert energy_call[2:] == ({"sensor.solar_old", "sensor.solar_new", "sensor.grid_export"}, "hour", {"energy": "kWh"}, {"change"})
+    assert energy_call[2:] == (
+        {"sensor.solar_old", "sensor.solar_new", "sensor.grid_export"},
+        "hour",
+        {"energy": "kWh"},
+        {"change"},
+    )
     assert price_call[2:] == ({"sensor.import_price"}, "hour", None, {"mean"})
 
 

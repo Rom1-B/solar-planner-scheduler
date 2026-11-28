@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.solar_planner_scheduler.const import (
@@ -26,6 +27,7 @@ from custom_components.solar_planner_scheduler.sensor import (
     AverageForecastPowerNowSensor,
     BaseConfigSensor,
     CurrentPriceSensor,
+    ForecastSurplusSensor,
     MinForecastPowerNowSensor,
 )
 from tests.conftest import register_provider_entities
@@ -71,7 +73,9 @@ _FIXED_LOAD = {
 }
 
 
-def _set_up_base_config_sensor(hass, extra_data: dict | None = None) -> tuple[BaseConfigSensor, SolarPlannerSchedulerCoordinator]:
+def _set_up_base_config_sensor(
+    hass, extra_data: dict | None = None
+) -> tuple[BaseConfigSensor, SolarPlannerSchedulerCoordinator]:
     entry = MockConfigEntry(
         domain=DOMAIN,
         data={CONF_FORECAST_ENTITY: "sensor.forecast", CONF_MAX_SIMULTANEOUS_POWER: 4000, **(extra_data or {})},
@@ -103,7 +107,9 @@ async def test_base_config_sensor_fixed_load_cost_is_none_when_tracking_disabled
 
 async def test_base_config_sensor_exposes_theoretical_forecast(hass):
     sensor, coordinator = _set_up_base_config_sensor(hass)
-    coordinator._theoretical_points = [{"time": datetime(2026, 8, 30, 10, tzinfo=UTC), "w": 1000.0, "w10": 700.0, "w90": 1300.0}]
+    coordinator._theoretical_points = [
+        {"time": datetime(2026, 8, 30, 10, tzinfo=UTC), "w": 1000.0, "w10": 700.0, "w90": 1300.0}
+    ]
 
     assert sensor.extra_state_attributes["theoretical_forecast"] == [
         {"time": "2026-08-30T10:00:00+00:00", "w": 1000.0, "w10": 700.0, "w90": 1300.0}
@@ -112,7 +118,9 @@ async def test_base_config_sensor_exposes_theoretical_forecast(hass):
 
 async def test_base_config_sensor_exposes_forecast_history_entities(hass):
     entry_id = register_provider_entities(
-        hass, "helios_forecast", {"sensor.helios_power_now": {"forecast": [{"datetime": "2026-08-30T10:00:00+00:00", "watts": 1000}]}}
+        hass,
+        "helios_forecast",
+        {"sensor.helios_power_now": {"forecast": [{"datetime": "2026-08-30T10:00:00+00:00", "watts": 1000}]}},
     )
     sensor, _ = _set_up_base_config_sensor(hass, {CONF_FORECAST_CONFIG_ENTRY_HELIOS: entry_id})
 
@@ -152,3 +160,29 @@ async def test_min_forecast_power_now_sensor_reads_the_coordinators_computed_val
 
     assert sensor.native_value == 456.0
     assert sensor.unique_id == f"{entry.entry_id}_forecast_min_power_now"
+
+
+async def test_forecast_surplus_sensor_is_none_before_the_first_forecast(hass):
+    coordinator, entry = _set_up_forecast_power_now_entry(hass)
+    sensor = ForecastSurplusSensor(coordinator, entry)
+
+    assert sensor.native_value is None
+    assert sensor.extra_state_attributes == {"forecast": []}
+    assert sensor.unique_id == f"{entry.entry_id}_forecast_surplus"
+
+
+async def test_forecast_surplus_sensor_subtracts_planned_phases_from_the_forecast(hass):
+    coordinator, entry = _set_up_forecast_power_now_entry(hass)
+    now = dt_util.now()
+    coordinator._surplus_points = [
+        {"time": now - timedelta(hours=1), "w": 1500.0},
+        {"time": now + timedelta(hours=5), "w": 1500.0},
+    ]
+    coordinator._surplus_segments = [{"start": now - timedelta(hours=1), "end": now + timedelta(hours=5), "power": 400}]
+    sensor = ForecastSurplusSensor(coordinator, entry)
+
+    assert sensor.native_value == 1100
+    forecast = sensor.extra_state_attributes["forecast"]
+    assert forecast[0] == {**forecast[0], "solar_w": 1500, "load_w": 400, "surplus_w": 1100}
+    assert isinstance(forecast[0]["time"], str)
+    assert "forecast" in sensor._unrecorded_attributes
