@@ -10,6 +10,8 @@ const DEVICE_COLORS = {
   light: ["#e34948", "#008300", "#4a3aa7", "#eda100", "#e87ba4"],
   dark: ["#e66767", "#008300", "#9085e9", "#c98500", "#d55181"],
 };
+// Neutral in both themes, for the learned background consumption.
+const LEARNED_LOAD_COLOR = "#9e9e9e";
 
 const REFRESH_INTERVAL_MS = 5 * 60 * 1000;
 // A countdown's minute figure would otherwise only advance every REFRESH_INTERVAL_MS (5 min):
@@ -654,7 +656,9 @@ class SolarPlannerCard extends HTMLElement {
 
     const programRows = this._programRows();
     const deviceStates = programRows.map((row) => this._readProgramState(row));
-    const fixedLoadColor = (index) => deviceColorList[(deviceStates.length + index) % deviceColorList.length];
+    // The learned background consumption is grey: context, not a load the user declared.
+    const fixedLoadColor = (index) =>
+      base.fixed_loads[index]?.learned ? LEARNED_LOAD_COLOR : deviceColorList[(deviceStates.length + index) % deviceColorList.length];
     const fixedLoads = this._fixedLoadWindows(this._visibleDayOffsets());
     const fixedLoadsByIndex = new Map();
     fixedLoads.forEach((load) => {
@@ -894,7 +898,7 @@ class SolarPlannerCard extends HTMLElement {
           const loadPowerLabel = load.profile
             ? `${fmtWh((load.powerW * load.durationMin) / 60)} · peak ${fmtW(Math.max(...load.profile.map((p) => p.power_w)))}`
             : fmtWh((load.powerW * load.durationMin) / 60);
-          const label = `${load.programName} (external) · ${fmtTime(load.start)}-${fmtTime(load.end)} · ${loadPowerLabel}`;
+          const label = `${load.programName} (${base.fixed_loads[i].learned ? "learned" : "external"}) · ${fmtTime(load.start)}-${fmtTime(load.end)} · ${loadPowerLabel}`;
           return `<g class="bar-group"><rect x="${bx.toFixed(1)}" y="${laneY}" width="${bw.toFixed(1)}" height="${laneHeight}" rx="2" style="fill:${fixedLoadColor(i)}" class="bar fixed"/><title>${label}</title></g>`;
         })
         .join("");
@@ -967,7 +971,7 @@ class SolarPlannerCard extends HTMLElement {
     const fixedLoadsLegend = base.fixed_loads
       .map(
         (load, i) =>
-          `<div class="device-select"><div class="device-select-header"><span class="swatch fixed-swatch" style="background:${fixedLoadColor(i)}"></span><span class="device-name">${load.name} (external)</span></div></div>`
+          `<div class="device-select"><div class="device-select-header"><span class="swatch fixed-swatch" style="background:${fixedLoadColor(i)}"></span><span class="device-name">${load.name} (${load.learned ? "learned" : "external"})</span></div></div>`
       )
       .join("");
 

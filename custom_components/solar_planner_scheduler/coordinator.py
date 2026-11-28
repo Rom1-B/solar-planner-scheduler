@@ -27,9 +27,9 @@ from .base_load import (
     BASE_LOAD_HISTORY_DAYS,
     base_load_item,
     consumption_meters,
-    hourly_consumption_w,
-    hourly_mean_sum,
+    consumption_w,
     learned_base_profile,
+    mean_sum,
 )
 from .const import (
     CONF_AUTO_DAYS,
@@ -369,7 +369,7 @@ class SolarPlannerSchedulerCoordinator(DataUpdateCoordinator[dict[tuple[str, str
         # for the forecast surplus sensor.
         self._surplus_points: list[dict] = []
         self._surplus_segments: list[dict] = []
-        # Learned background consumption (24 hourly W values), recomputed once a day.
+        # Learned background consumption (one W value per 30 min of the day), recomputed once a day.
         self._base_load_profile: list[float] | None = None
         self._base_load_day: date | None = None
         # Today+tomorrow forecast curve, normalized regardless of provider, for the card's
@@ -426,17 +426,17 @@ class SolarPlannerSchedulerCoordinator(DataUpdateCoordinator[dict[tuple[str, str
         subtracted |= set(data.get(CONF_BASE_LOAD_EXCLUDED) or [])
         end = dt_util.start_of_local_day(now)
         start = end - timedelta(days=BASE_LOAD_HISTORY_DAYS)
-        energy = await self._hourly_statistics(start, end, meters.ids(), {"energy": "kWh"}, {"change"})
-        power = await self._hourly_statistics(start, end, subtracted, {"power": "W"}, {"mean"})
-        self._base_load_profile = learned_base_profile(hourly_consumption_w(energy, meters), hourly_mean_sum(power))
+        energy = await self._short_term_statistics(start, end, meters.ids(), {"energy": "kWh"}, {"change"})
+        power = await self._short_term_statistics(start, end, subtracted, {"power": "W"}, {"mean"})
+        self._base_load_profile = learned_base_profile(consumption_w(energy, meters), mean_sum(power))
 
-    async def _hourly_statistics(
+    async def _short_term_statistics(
         self, start: datetime, end: datetime, ids: set[str], units: dict, types: set[str]
     ) -> dict[str, list[dict]]:
         if not ids:
             return {}
         stats = await get_recorder_instance(self.hass).async_add_executor_job(
-            statistics_during_period, self.hass, start, end, ids, "hour", units, types
+            statistics_during_period, self.hass, start, end, ids, "5minute", units, types
         )
         return {
             statistic_id: [{**row, "start": dt_util.as_local(dt_util.utc_from_timestamp(row["start"]))} for row in rows]

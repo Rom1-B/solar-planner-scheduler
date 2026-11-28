@@ -1857,3 +1857,23 @@ test("a device's name and program buttons share one line, an active program's de
   assert.match(group, /<div class="program-detail">[\s\S]*class="slot-time"/, "expected the active program's time input in a detail line");
   assert.ok(group.indexOf("program-chip") < group.indexOf("program-detail"), "expected the detail after the chip");
 });
+
+test("the learned background consumption renders as a grey fixed-load lane labelled learned", () => {
+  const card = buildCard();
+  setFixedLoads(card, [
+    {
+      name: "Background consumption",
+      start_time: "00:00",
+      power_profile: Array.from({ length: 24 }, () => ({ minutes: 60, power_w: 300 })),
+      learned: true,
+    },
+  ]);
+  card._render();
+  const html = card.shadowRoot.innerHTML;
+
+  const fixedRects = rectsWithClass(html, "fixed");
+  assert.ok(fixedRects.length > 0, "expected a lane for the learned load");
+  assert.ok(fixedRects.every((r) => r.includes("fill:#9e9e9e")), "expected the learned load in grey");
+  assert.match(html, /Background consumption \(learned\)/);
+  assert.doesNotMatch(html, /Background consumption \(external\)/);
+});

@@ -10,10 +10,11 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.solar_planner_scheduler.base_load import (
     ConsumptionMeters,
     base_load_item,
+    base_load_phases,
     consumption_meters,
-    hourly_consumption_w,
-    hourly_mean_sum,
+    consumption_w,
     learned_base_profile,
+    mean_sum,
 )
 from custom_components.solar_planner_scheduler.const import (
     CONF_BASE_LOAD_EXCLUDED,
@@ -48,55 +49,79 @@ def test_consumption_meters_adds_imports_solar_and_discharge_and_removes_exports
     assert meters.removed == ["sensor.export", "sensor.bat_in"]
 
 
-def test_hourly_consumption_skips_hours_a_meter_did_not_report():
+def test_consumption_skips_periods_a_meter_did_not_report():
     meters = ConsumptionMeters(added=["sensor.import", "sensor.solar"], removed=["sensor.export"])
-    h1, h2 = DAY, DAY + timedelta(hours=1)
+    h1, h2 = DAY, DAY + timedelta(minutes=5)
     energy = {
-        "sensor.import": [{"start": h1, "change": 0.2}, {"start": h2, "change": 0.1}],
-        "sensor.solar": [{"start": h1, "change": 0.5}, {"start": h2, "change": None}],
-        "sensor.export": [{"start": h1, "change": 0.3}, {"start": h2, "change": 0.0}],
+        "sensor.import": [{"start": h1, "change": 0.02}, {"start": h2, "change": 0.01}],
+        "sensor.solar": [{"start": h1, "change": 0.05}, {"start": h2, "change": None}],
+        "sensor.export": [{"start": h1, "change": 0.03}, {"start": h2, "change": 0.0}],
     }
 
-    assert hourly_consumption_w(energy, meters) == {h1: pytest.approx(400.0)}
+    # 0.04 kWh in 5 min is 480 W.
+    assert consumption_w(energy, meters) == {h1: pytest.approx(480.0)}
 
 
-def test_hourly_mean_sum_adds_every_power_sensor():
+def test_mean_sum_adds_every_power_sensor():
     power = {"sensor.a": [{"start": DAY, "mean": 100.0}], "sensor.b": [{"start": DAY, "mean": 50.0}]}
 
-    assert hourly_mean_sum(power) == {DAY: 150.0}
+    assert mean_sum(power) == {DAY: 150.0}
 
 
-def test_learned_profile_is_the_median_per_hour_minus_subtracted_devices():
+def _slot(day_offset, hour, minute, watts):
+    """Six 5 min periods filling one 30 min slot at a flat `watts`."""
+    start = DAY - timedelta(days=day_offset) + timedelta(hours=hour, minutes=minute)
+    return {start + timedelta(minutes=5 * i): watts for i in range(6)}
+
+
+def test_learned_profile_is_the_median_per_half_hour_minus_subtracted_devices():
     consumption = {}
     subtracted = {}
     for day, watts in enumerate([200, 250, 300, 2200]):  # one day with a one-off 2 kW load
-        hour = DAY - timedelta(days=day) + timedelta(hours=12)
-        consumption[hour] = watts + 400
-        subtracted[hour] = 400  # a configured device running every day at noon
+        slot = _slot(day, 12, 30, watts + 400)
+        consumption |= slot
+        subtracted |= dict.fromkeys(slot, 400.0)  # a configured device running every day then
 
     profile = learned_base_profile(consumption, subtracted)
 
-    assert profile[12] == 275
-    # Hours without enough days fall back to the median of the learned hours, not to 0.
+    assert len(profile) == 48
+    assert profile[25] == 275
+    # Slots without enough days fall back to the median of the learned slots, not to 0.
     assert profile[3] == 275
 
 
+def test_a_slot_missing_a_period_that_day_is_left_out():
+    consumption = _slot(0, 8, 0, 300) | _slot(1, 8, 0, 300) | _slot(2, 8, 0, 300) | _slot(3, 8, 0, 3000)
+    del consumption[DAY - timedelta(days=3) + timedelta(hours=8, minutes=10)]
+
+    assert learned_base_profile(consumption, {})[16] == 300
+
+
 def test_learned_profile_is_none_without_enough_days():
-    assert learned_base_profile({DAY: 300.0, DAY + timedelta(days=1): 300.0}, {}) is None
+    assert learned_base_profile(_slot(0, 8, 0, 300) | _slot(1, 8, 0, 300), {}) is None
 
 
 def test_learned_profile_never_goes_negative():
-    hours = {DAY - timedelta(days=d): 100.0 for d in range(3)}
+    consumption = _slot(0, 0, 0, 100) | _slot(1, 0, 0, 100) | _slot(2, 0, 0, 100)
 
-    assert learned_base_profile(hours, dict.fromkeys(hours, 500.0))[0] == 0
+    assert learned_base_profile(consumption, dict.fromkeys(consumption, 500.0))[0] == 0
 
 
-def test_base_load_item_repeats_the_profile_hour_by_hour():
-    item = base_load_item(list(range(24)), DAY, days=2)
+def test_base_load_phases_derive_their_length_from_the_profile_size():
+    assert base_load_phases([100] * 48)[0] == {"minutes": 30, "power_w": 100}
+    assert len(base_load_phases([100] * 48, days=2)) == 96
+
+
+def test_base_load_item_repeats_the_profile_slot_by_slot():
+    item = base_load_item(list(range(48)), DAY, days=2)
     segments = phase_segments(item)
 
-    assert len(segments) == 48
-    assert segments[25] == {"start": DAY + timedelta(hours=25), "end": DAY + timedelta(hours=26), "power": 1}
+    assert len(segments) == 96
+    assert segments[49] == {
+        "start": DAY + timedelta(hours=24, minutes=30),
+        "end": DAY + timedelta(hours=25),
+        "power": 1,
+    }
 
 
 def _learning_coordinator(hass, monkeypatch, energy, power, learning=True):
@@ -125,21 +150,22 @@ def _learning_coordinator(hass, monkeypatch, energy, power, learning=True):
         return energy if "change" in types else power
 
     monkeypatch.setattr("custom_components.solar_planner_scheduler.coordinator.async_get_energy_manager", _manager)
-    monkeypatch.setattr(coordinator, "_hourly_statistics", _statistics)
+    monkeypatch.setattr(coordinator, "_short_term_statistics", _statistics)
     return coordinator, calls
 
 
 async def test_coordinator_learns_the_profile_once_a_day_subtracting_devices_and_exclusions(hass, monkeypatch):
     now = dt_util.now()
-    hours = [dt_util.start_of_local_day(now) - timedelta(days=d) + timedelta(hours=10) for d in range(1, 4)]
-    energy = {"sensor.import": [{"start": h, "change": 0.9} for h in hours]}
-    power = {"sensor.linge_power": [{"start": h, "mean": 500.0} for h in hours]}
+    day = dt_util.start_of_local_day(now)
+    periods = [day - timedelta(days=d) + timedelta(hours=10, minutes=5 * i) for d in range(1, 4) for i in range(6)]
+    energy = {"sensor.import": [{"start": p, "change": 0.075} for p in periods]}  # 900 W
+    power = {"sensor.linge_power": [{"start": p, "mean": 500.0} for p in periods]}
     coordinator, calls = _learning_coordinator(hass, monkeypatch, energy, power)
 
     await coordinator._refresh_base_load(coordinator.entry.data, coordinator.entry.options, now)
     await coordinator._refresh_base_load(coordinator.entry.data, coordinator.entry.options, now)
 
-    assert coordinator.base_load_profile()[10] == 400
+    assert coordinator.base_load_profile()[20] == 400
     assert calls == [{"sensor.import"}, {"sensor.linge_power", "sensor.dryfix_power"}]
 
 

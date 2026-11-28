@@ -20,6 +20,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
 
+from .base_load import base_load_phases
 from .const import (
     CONF_DEVICES,
     CONF_FIXED_LOADS,
@@ -96,6 +97,20 @@ class BaseConfigSensor(CoordinatorEntity[SolarPlannerSchedulerCoordinator], Sens
             }
             for load in self._entry.options.get(CONF_FIXED_LOADS, [])
         ]
+        # Shown by the card like a fixed load, marked `learned` (grey, never costed).
+        base_load = self.coordinator.base_load_profile()
+        if base_load:
+            fixed_loads.append(
+                {
+                    CONF_NAME: "Background consumption",
+                    CONF_START_TIME: "00:00",
+                    "power_profile": base_load_phases(base_load),
+                    "estimated_cost": None,
+                    "estimated_savings": None,
+                    "currency": None,
+                    "learned": True,
+                }
+            )
         # slug uses HA's own slugify() — the same function entity_id generation uses.
         devices = [
             {

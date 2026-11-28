@@ -186,3 +186,16 @@ async def test_forecast_surplus_sensor_subtracts_planned_phases_from_the_forecas
     assert forecast[0] == {**forecast[0], "solar_w": 1500, "load_w": 400, "surplus_w": 1100}
     assert isinstance(forecast[0]["time"], str)
     assert "forecast" in sensor._unrecorded_attributes
+
+
+async def test_base_config_sensor_lists_the_learned_background_consumption_as_a_learned_fixed_load(hass):
+    sensor, coordinator = _set_up_base_config_sensor(hass)
+    coordinator._base_load_profile = [300] * 48
+
+    learned = sensor.extra_state_attributes["fixed_loads"][-1]
+
+    assert learned["learned"] is True
+    assert learned["start_time"] == "00:00"
+    assert len(learned["power_profile"]) == 48
+    assert learned["power_profile"][0] == {"minutes": 30, "power_w": 300}
+    assert learned["estimated_cost"] is None

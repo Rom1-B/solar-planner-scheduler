@@ -1,8 +1,10 @@
 """Background house consumption learned from the recorder: pure functions, no homeassistant import.
 
-Whole-house consumption per hour comes from the Energy dashboard's meters; the power sensors of
-configured devices, plus any user-excluded flexible load, are subtracted so neither is counted twice.
-The per-hour-of-day median over recent days ignores one-off loads and follows the seasons.
+Whole-house consumption comes from the Energy dashboard's meters; the power sensors of configured
+devices, plus any user-excluded flexible load, are subtracted so neither is counted twice.
+The per-slot-of-day median over recent days ignores one-off loads and follows the seasons.
+Read from 5 minute statistics, kept only as long as the recorder's purge_keep_days (10 by default),
+so in practice the history is shorter than BASE_LOAD_HISTORY_DAYS.
 """
 
 from __future__ import annotations
@@ -12,7 +14,10 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 BASE_LOAD_HISTORY_DAYS = 14
-# An hour of the day needs this many usable days before its median is trusted.
+# 30 min shows real daily patterns (heat pump peaks); 15 min was mostly noise over ~10 days.
+BASE_LOAD_SLOT_MINUTES = 30
+STATISTICS_STEP_MINUTES = 5
+# A slot of the day needs this many usable days before its median is trusted.
 BASE_LOAD_MIN_DAYS = 3
 # Today plus the night-extension search window and tomorrow's display.
 BASE_LOAD_SEGMENT_DAYS = 3
@@ -39,25 +44,26 @@ def consumption_meters(prefs: dict | None) -> ConsumptionMeters:
     return meters
 
 
-def hourly_consumption_w(energy: dict[str, list[dict]], meters: ConsumptionMeters) -> dict[datetime, float]:
-    """Average house power (W) per hour, only for hours where every grid/solar meter reported."""
+def consumption_w(
+    energy: dict[str, list[dict]], meters: ConsumptionMeters, step_minutes: int = STATISTICS_STEP_MINUTES
+) -> dict[datetime, float]:
+    """Average house power (W) per statistics period, only where every meter reported."""
     rows = {
         statistic_id: {r["start"]: r.get("change") for r in energy.get(statistic_id, [])}
         for statistic_id in meters.ids()
     }
-    hours = set.intersection(*(set(r) for r in rows.values())) if rows else set()
+    starts = set.intersection(*(set(r) for r in rows.values())) if rows else set()
     result = {}
-    for hour in hours:
-        values = [rows[i][hour] for i in meters.ids()]
-        if any(v is None for v in values):
+    for start in starts:
+        if any(rows[i][start] is None for i in meters.ids()):
             continue
-        kwh = sum(rows[i][hour] for i in meters.added) - sum(rows[i][hour] for i in meters.removed)
-        result[hour] = kwh * 1000
+        kwh = sum(rows[i][start] for i in meters.added) - sum(rows[i][start] for i in meters.removed)
+        result[start] = kwh * 1000 * 60 / step_minutes
     return result
 
 
-def hourly_mean_sum(power: dict[str, list[dict]]) -> dict[datetime, float]:
-    """Per-hour sum of `mean` (W) across power statistics; a sensor without data that hour counts 0."""
+def mean_sum(power: dict[str, list[dict]]) -> dict[datetime, float]:
+    """Per-period sum of `mean` (W) across power statistics; a sensor without data then counts 0."""
     total: dict[datetime, float] = {}
     for rows in power.values():
         for row in rows:
@@ -66,24 +72,45 @@ def hourly_mean_sum(power: dict[str, list[dict]]) -> dict[datetime, float]:
 
 
 def learned_base_profile(
-    consumption_w: dict[datetime, float], subtracted_w: dict[datetime, float], min_days: int = BASE_LOAD_MIN_DAYS
+    consumption: dict[datetime, float],
+    subtracted: dict[datetime, float],
+    slot_minutes: int = BASE_LOAD_SLOT_MINUTES,
+    step_minutes: int = STATISTICS_STEP_MINUTES,
+    min_days: int = BASE_LOAD_MIN_DAYS,
 ) -> list[float] | None:
-    """24 values (W), one per local hour of the day, None when no hour has enough data.
+    """One value (W) per slot of the local day, None when no slot has enough data.
 
-    `consumption_w` keys must be local datetimes. An hour short of `min_days` falls back to the
-    median of the hours that have enough, rather than to 0.
+    `consumption` keys must be local datetimes. Each day's slot is the average of its periods,
+    only when all of them reported; a slot short of `min_days` falls back to the median of the
+    slots that have enough, rather than to 0.
     """
-    by_hour: dict[int, list[float]] = {h: [] for h in range(24)}
-    for hour, watts in consumption_w.items():
-        by_hour[hour.hour].append(max(0.0, watts - subtracted_w.get(hour, 0.0)))
-    medians = {h: statistics.median(v) for h, v in by_hour.items() if len(v) >= min_days}
+    per_day: dict[tuple, list[float]] = {}
+    for start, watts in consumption.items():
+        slot = (start.hour * 60 + start.minute) // slot_minutes
+        per_day.setdefault((start.date(), slot), []).append(watts - subtracted.get(start, 0.0))
+    slots = 24 * 60 // slot_minutes
+    by_slot: dict[int, list[float]] = {s: [] for s in range(slots)}
+    for (_day, slot), values in per_day.items():
+        if len(values) == slot_minutes // step_minutes:
+            by_slot[slot].append(max(0.0, statistics.fmean(values)))
+    medians = {s: statistics.median(v) for s, v in by_slot.items() if len(v) >= min_days}
     if not medians:
         return None
     fallback = statistics.median(medians.values())
-    return [round(medians.get(h, fallback)) for h in range(24)]
+    return [round(medians.get(s, fallback)) for s in range(slots)]
+
+
+def base_load_phases(profile: list[float], days: int = 1) -> list[dict]:
+    """The profile as consecutive phases from midnight, its slot length derived from its size."""
+    minutes = 24 * 60 // len(profile)
+    return [{"minutes": minutes, "power_w": profile[i % len(profile)]} for i in range(len(profile) * days)]
 
 
 def base_load_item(profile: list[float], day_start: datetime, days: int = BASE_LOAD_SEGMENT_DAYS) -> dict:
-    """The profile as a fixed-load-shaped item (hourly phases from `day_start`), for scheduling."""
-    phases = [{"minutes": 60, "power_w": profile[h % 24]} for h in range(24 * days)]
-    return {"name": "base_load", "start": day_start, "end": day_start + timedelta(days=days), "profile": phases}
+    """The profile as a fixed-load-shaped item from `day_start`, for scheduling."""
+    return {
+        "name": "base_load",
+        "start": day_start,
+        "end": day_start + timedelta(days=days),
+        "profile": base_load_phases(profile, days),
+    }
