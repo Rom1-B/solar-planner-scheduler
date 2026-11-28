@@ -199,7 +199,7 @@ class ForecastSurplusSensor(CoordinatorEntity[SolarPlannerSchedulerCoordinator],
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_device_class = SensorDeviceClass.POWER
     _attr_native_unit_of_measurement = "W"
-    _unrecorded_attributes = frozenset({"forecast"})
+    _unrecorded_attributes = frozenset({"forecast", "base_load_profile"})
 
     def __init__(self, coordinator: SolarPlannerSchedulerCoordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator)
@@ -216,7 +216,10 @@ class ForecastSurplusSensor(CoordinatorEntity[SolarPlannerSchedulerCoordinator],
 
     @property
     def extra_state_attributes(self) -> dict:
-        return {"forecast": [{**e, "time": e["time"].isoformat()} for e in self._forecast()]}
+        return {
+            "forecast": [{**e, "time": e["time"].isoformat()} for e in self._forecast()],
+            "base_load_profile": self.coordinator.base_load_profile(),
+        }
 
 
 class SolarSavingsSensor(SensorEntity):

@@ -47,6 +47,8 @@ FORECAST_PROVIDER_LABELS = {
 FORECAST_PROVIDER_AVERAGE = "average"
 FORECAST_PROVIDER_MIN = "min"
 CONF_MAX_SIMULTANEOUS_POWER = "max_simultaneous_power"
+CONF_BASE_LOAD_LEARNING = "base_load_learning"
+CONF_BASE_LOAD_EXCLUDED = "base_load_excluded_entities"
 
 CONF_DEVICES = "devices"
 CONF_FIXED_LOADS = "fixed_loads"

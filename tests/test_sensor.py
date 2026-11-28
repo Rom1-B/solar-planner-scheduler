@@ -167,7 +167,7 @@ async def test_forecast_surplus_sensor_is_none_before_the_first_forecast(hass):
     sensor = ForecastSurplusSensor(coordinator, entry)
 
     assert sensor.native_value is None
-    assert sensor.extra_state_attributes == {"forecast": []}
+    assert sensor.extra_state_attributes == {"forecast": [], "base_load_profile": None}
     assert sensor.unique_id == f"{entry.entry_id}_forecast_surplus"
 
 

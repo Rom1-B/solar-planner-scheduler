@@ -6,8 +6,11 @@ import logging
 import math
 import statistics
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
+from homeassistant.components.energy.data import async_get_manager as async_get_energy_manager
+from homeassistant.components.recorder import get_instance as get_recorder_instance
+from homeassistant.components.recorder.statistics import statistics_during_period
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfEnergy
 from homeassistant.core import HomeAssistant
@@ -20,8 +23,18 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
 from homeassistant.util.unit_conversion import EnergyConverter
 
+from .base_load import (
+    BASE_LOAD_HISTORY_DAYS,
+    base_load_item,
+    consumption_meters,
+    hourly_consumption_w,
+    hourly_mean_sum,
+    learned_base_profile,
+)
 from .const import (
     CONF_AUTO_DAYS,
+    CONF_BASE_LOAD_EXCLUDED,
+    CONF_BASE_LOAD_LEARNING,
     CONF_DEVICES,
     CONF_DURATION_MIN,
     CONF_FIXED_LOADS,
@@ -356,6 +369,9 @@ class SolarPlannerSchedulerCoordinator(DataUpdateCoordinator[dict[tuple[str, str
         # for the forecast surplus sensor.
         self._surplus_points: list[dict] = []
         self._surplus_segments: list[dict] = []
+        # Learned background consumption (24 hourly W values), recomputed once a day.
+        self._base_load_profile: list[float] | None = None
+        self._base_load_day: date | None = None
         # Today+tomorrow forecast curve, normalized regardless of provider, for the card's
         # confidence band. Initialized empty so theoretical_forecast_points() is safe to call
         # before the first successful _async_update_data().
@@ -390,6 +406,43 @@ class SolarPlannerSchedulerCoordinator(DataUpdateCoordinator[dict[tuple[str, str
     def min_forecast_power_now(self) -> float | None:
         return self._min_power_now
 
+    def base_load_profile(self) -> list[float] | None:
+        return self._base_load_profile
+
+    async def _refresh_base_load(self, data: dict, options: dict, now: datetime) -> None:
+        """Relearn the background consumption once a day; off or without usable data, none is used."""
+        if not data.get(CONF_BASE_LOAD_LEARNING):
+            self._base_load_profile = None
+            self._base_load_day = None
+            return
+        if self._base_load_day == now.date():
+            return
+        self._base_load_day = now.date()
+        meters = consumption_meters((await async_get_energy_manager(self.hass)).data)
+        if not meters.added:
+            self._base_load_profile = None
+            return
+        subtracted = {d[CONF_POWER_SENSOR] for d in options.get(CONF_DEVICES, []) if d.get(CONF_POWER_SENSOR)}
+        subtracted |= set(data.get(CONF_BASE_LOAD_EXCLUDED) or [])
+        end = dt_util.start_of_local_day(now)
+        start = end - timedelta(days=BASE_LOAD_HISTORY_DAYS)
+        energy = await self._hourly_statistics(start, end, meters.ids(), {"energy": "kWh"}, {"change"})
+        power = await self._hourly_statistics(start, end, subtracted, {"power": "W"}, {"mean"})
+        self._base_load_profile = learned_base_profile(hourly_consumption_w(energy, meters), hourly_mean_sum(power))
+
+    async def _hourly_statistics(
+        self, start: datetime, end: datetime, ids: set[str], units: dict, types: set[str]
+    ) -> dict[str, list[dict]]:
+        if not ids:
+            return {}
+        stats = await get_recorder_instance(self.hass).async_add_executor_job(
+            statistics_during_period, self.hass, start, end, ids, "hour", units, types
+        )
+        return {
+            statistic_id: [{**row, "start": dt_util.as_local(dt_util.utc_from_timestamp(row["start"]))} for row in rows]
+            for statistic_id, rows in stats.items()
+        }
+
     def forecast_surplus(self, now: datetime) -> list[dict]:
         """Empty until the first cycle has a forecast: no curve means no meaningful surplus."""
         if not self._surplus_points:
@@ -414,6 +467,7 @@ class SolarPlannerSchedulerCoordinator(DataUpdateCoordinator[dict[tuple[str, str
         """Everything diagnostics.py exposes: the persisted Store plus the last update's outcome."""
         return {
             "store": self._state,
+            "base_load_profile": self._base_load_profile,
             "last_update_success": self.last_update_success,
             "last_exception": repr(self.last_exception) if self.last_exception else None,
         }
@@ -1322,8 +1376,13 @@ class SolarPlannerSchedulerCoordinator(DataUpdateCoordinator[dict[tuple[str, str
         base_load = 0.0
         max_power = data.get(CONF_MAX_SIMULTANEOUS_POWER)
         fixed_loads = _fixed_load_windows(options.get(CONF_FIXED_LOADS, []), now)
+        await self._refresh_base_load(data, options, now)
+        # Seen by every program like a fixed load, but not listed or costed as one.
+        planned_loads = list(fixed_loads)
+        if self._base_load_profile:
+            planned_loads.append(base_load_item(self._base_load_profile, dt_util.start_of_local_day(now)))
 
-        results, committed = await self._schedule_devices(options, now, points, base_load, max_power, fixed_loads)
+        results, committed = await self._schedule_devices(options, now, points, base_load, max_power, planned_loads)
         self._compute_fixed_load_costs(data, fixed_loads, committed, points, base_load)
         self._surplus_points = points
         self._surplus_segments = [

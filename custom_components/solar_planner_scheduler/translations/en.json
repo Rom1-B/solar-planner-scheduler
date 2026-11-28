@@ -7,10 +7,14 @@
           "forecast_providers_enabled": "Forecast providers",
           "production_entity": "Solar production entity (optional)",
           "consumption_entity": "House consumption entity (optional)",
-          "max_simultaneous_power": "Max simultaneous power (W)"
+          "max_simultaneous_power": "Max simultaneous power (W)",
+          "base_load_learning": "Learn background consumption",
+          "base_load_excluded_entities": "Loads left out of background consumption"
         },
         "data_description": {
-          "forecast_providers_enabled": "Tick which ones you have set up. Each is picked up from its own config entry automatically."
+          "forecast_providers_enabled": "Tick which ones you have set up. Each is picked up from its own config entry automatically.",
+          "base_load_learning": "From the Energy dashboard meters: median per hour of the day over the last 14 days, minus configured devices. Replaces a fixed load for the house's own consumption.",
+          "base_load_excluded_entities": "Power sensors of loads you drive yourself from the forecast surplus (e.g. a dehumidifier), so they don't eat their own surplus."
         }
       }
     }
@@ -39,7 +43,9 @@
       "manage_device": {
         "title": "Manage a device",
         "description": "Pick which device to manage.",
-        "data": { "name": "Device" }
+        "data": {
+          "name": "Device"
+        }
       },
       "device_detail": {
         "title": "Manage device",
@@ -64,10 +70,14 @@
           "forecast_providers_enabled": "Forecast providers",
           "production_entity": "Solar production entity (optional)",
           "consumption_entity": "House consumption entity (optional)",
-          "max_simultaneous_power": "Max simultaneous power (W)"
+          "max_simultaneous_power": "Max simultaneous power (W)",
+          "base_load_learning": "Learn background consumption",
+          "base_load_excluded_entities": "Loads left out of background consumption"
         },
         "data_description": {
-          "forecast_providers_enabled": "Tick which ones you have set up. Each is picked up from its own config entry automatically."
+          "forecast_providers_enabled": "Tick which ones you have set up. Each is picked up from its own config entry automatically.",
+          "base_load_learning": "From the Energy dashboard meters: median per hour of the day over the last 14 days, minus configured devices. Replaces a fixed load for the house's own consumption.",
+          "base_load_excluded_entities": "Power sensors of loads you drive yourself from the forecast surplus (e.g. a dehumidifier), so they don't eat their own surplus."
         }
       },
       "edit_tariff": {
@@ -105,25 +115,37 @@
       "edit_device_power_sensor": {
         "title": "Device power sensor",
         "description": "Power sensor for {device}.",
-        "data": { "power_sensor": "Power sensor (optional)" }
+        "data": {
+          "power_sensor": "Power sensor (optional)"
+        }
       },
       "remove_device": {
         "title": "Remove a device",
-        "data": { "name": "Device to remove" }
+        "data": {
+          "name": "Device to remove"
+        }
       },
       "reorder_devices": {
         "title": "Reorder devices",
         "description": "One device per line. Devices higher in the list get the best solar slot first.",
-        "data": { "order": "Device order" }
+        "data": {
+          "order": "Device order"
+        }
       },
       "add_program": {
         "title": "Add a program",
         "description": "Add a program to {device}. Next screen asks for its phases.",
-        "data": { "program_name": "Program name" }
+        "data": {
+          "program_name": "Program name"
+        }
       },
       "add_program_phases": {
         "title": "Program phases",
-        "data": { "phases": "Phases", "auto_days": "Auto-schedule on", "phase_calibration_runs": "Phase calibration: cycles to use" },
+        "data": {
+          "phases": "Phases",
+          "auto_days": "Auto-schedule on",
+          "phase_calibration_runs": "Phase calibration: cycles to use"
+        },
         "data_description": {
           "phases": "One phase per line: `20min@150W` or `1.5h@150W`. Rough guesses are fine, corrected automatically after real runs.",
           "auto_days": "Check days for auto-scheduling.",
@@ -133,11 +155,17 @@
       "edit_program": {
         "title": "Edit a program",
         "description": "Pick which of {device}'s programs to edit.",
-        "data": { "program_name": "Program" }
+        "data": {
+          "program_name": "Program"
+        }
       },
       "edit_program_phases": {
         "title": "Program phases",
-        "data": { "phases": "Phases", "auto_days": "Auto-schedule on", "phase_calibration_runs": "Phase calibration: cycles to use" },
+        "data": {
+          "phases": "Phases",
+          "auto_days": "Auto-schedule on",
+          "phase_calibration_runs": "Phase calibration: cycles to use"
+        },
         "data_description": {
           "phases": "One phase per line: `20min@150W` or `1.5h@150W`. Replaces the whole list. Rough guesses are fine, corrected automatically after real runs.",
           "auto_days": "Check days for auto-scheduling.",
@@ -147,16 +175,22 @@
       "remove_program": {
         "title": "Remove a program",
         "description": "Pick which of {device}'s programs to remove.",
-        "data": { "program_name": "Program to remove" }
+        "data": {
+          "program_name": "Program to remove"
+        }
       },
       "add_fixed_load": {
         "title": "Add a fixed load",
         "description": "Next screen asks for its daily schedule.",
-        "data": { "name": "Name" }
+        "data": {
+          "name": "Name"
+        }
       },
       "add_fixed_load_schedule": {
         "title": "Fixed load schedule",
-        "data": { "schedule": "Schedule" },
+        "data": {
+          "schedule": "Schedule"
+        },
         "data_description": {
           "schedule": "One breakpoint per line: `HH:MM@WATTSW`, e.g. `07:00@100W`. Power holds until the next line; the first line's time becomes the start; the last line ends the day at midnight if its power is > 0, or right there if it's `0W`."
         }
@@ -164,18 +198,24 @@
       "edit_fixed_load": {
         "title": "Edit a fixed load",
         "description": "Pick which fixed load's schedule to edit.",
-        "data": { "name": "Fixed load" }
+        "data": {
+          "name": "Fixed load"
+        }
       },
       "edit_fixed_load_schedule": {
         "title": "Fixed load schedule",
-        "data": { "schedule": "Schedule" },
+        "data": {
+          "schedule": "Schedule"
+        },
         "data_description": {
           "schedule": "One breakpoint per line: `HH:MM@WATTSW`, e.g. `07:00@100W`. Replaces the whole schedule."
         }
       },
       "remove_fixed_load": {
         "title": "Remove a fixed load",
-        "data": { "name": "Fixed load to remove" }
+        "data": {
+          "name": "Fixed load to remove"
+        }
       }
     },
     "abort": {

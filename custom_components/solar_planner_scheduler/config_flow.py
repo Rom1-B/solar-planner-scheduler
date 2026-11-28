@@ -17,6 +17,8 @@ from homeassistant.helpers import selector
 
 from .const import (
     CONF_AUTO_DAYS,
+    CONF_BASE_LOAD_EXCLUDED,
+    CONF_BASE_LOAD_LEARNING,
     CONF_DEVICES,
     CONF_FIXED_LOADS,
     CONF_FORECAST_PROVIDERS_ENABLED,
@@ -90,6 +92,13 @@ def _base_schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
                 CONF_MAX_SIMULTANEOUS_POWER,
                 default=defaults.get(CONF_MAX_SIMULTANEOUS_POWER, DEFAULT_MAX_SIMULTANEOUS_POWER),
             ): vol.Coerce(int),
+            vol.Optional(CONF_BASE_LOAD_LEARNING, default=defaults.get(CONF_BASE_LOAD_LEARNING, False)): bool,
+            vol.Optional(
+                CONF_BASE_LOAD_EXCLUDED,
+                description={"suggested_value": defaults.get(CONF_BASE_LOAD_EXCLUDED) or None},
+            ): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="sensor", device_class="power", multiple=True)
+            ),
         }
     )
 
@@ -370,6 +379,8 @@ class SolarPlannerSchedulerOptionsFlow(config_entries.OptionsFlow):
             # Merged, not replaced: entry.data also holds the tariff fields from async_step_edit_tariff,
             # which aren't part of this form and would otherwise be silently wiped on every base
             # settings resubmission.
+            # A cleared multi-select is omitted from user_input: the merge would keep the old list.
+            user_input.setdefault(CONF_BASE_LOAD_EXCLUDED, [])
             new_data = {**self.config_entry.data, **user_input}
             self.hass.config_entries.async_update_entry(self.config_entry, data=new_data)
             return await self.async_step_init()

@@ -7,10 +7,14 @@
           "forecast_providers_enabled": "Fournisseurs de prévision",
           "production_entity": "Entité de production solaire (optionnel)",
           "consumption_entity": "Entité de consommation de la maison (optionnel)",
-          "max_simultaneous_power": "Puissance simultanée max (W)"
+          "max_simultaneous_power": "Puissance simultanée max (W)",
+          "base_load_learning": "Apprendre la consommation de fond",
+          "base_load_excluded_entities": "Charges exclues de la consommation de fond"
         },
         "data_description": {
-          "forecast_providers_enabled": "Cochez ceux que vous avez configurés. Chacun est repéré automatiquement via sa propre entrée de configuration."
+          "forecast_providers_enabled": "Cochez ceux que vous avez configurés. Chacun est repéré automatiquement via sa propre entrée de configuration.",
+          "base_load_learning": "Depuis les compteurs du tableau Énergie : médiane par heure de la journée sur les 14 derniers jours, moins les appareils configurés. Remplace une charge fixe pour la consommation propre de la maison.",
+          "base_load_excluded_entities": "Capteurs de puissance des charges que vous pilotez vous-même avec le surplus prévu (ex. un déshumidificateur), pour qu'elles ne mangent pas leur propre surplus."
         }
       }
     }
@@ -39,7 +43,9 @@
       "manage_device": {
         "title": "Gérer un appareil",
         "description": "Choisissez l'appareil à gérer.",
-        "data": { "name": "Appareil" }
+        "data": {
+          "name": "Appareil"
+        }
       },
       "device_detail": {
         "title": "Gérer l'appareil",
@@ -64,10 +70,14 @@
           "forecast_providers_enabled": "Fournisseurs de prévision",
           "production_entity": "Entité de production solaire (optionnel)",
           "consumption_entity": "Entité de consommation de la maison (optionnel)",
-          "max_simultaneous_power": "Puissance simultanée max (W)"
+          "max_simultaneous_power": "Puissance simultanée max (W)",
+          "base_load_learning": "Apprendre la consommation de fond",
+          "base_load_excluded_entities": "Charges exclues de la consommation de fond"
         },
         "data_description": {
-          "forecast_providers_enabled": "Cochez ceux que vous avez configurés. Chacun est repéré automatiquement via sa propre entrée de configuration."
+          "forecast_providers_enabled": "Cochez ceux que vous avez configurés. Chacun est repéré automatiquement via sa propre entrée de configuration.",
+          "base_load_learning": "Depuis les compteurs du tableau Énergie : médiane par heure de la journée sur les 14 derniers jours, moins les appareils configurés. Remplace une charge fixe pour la consommation propre de la maison.",
+          "base_load_excluded_entities": "Capteurs de puissance des charges que vous pilotez vous-même avec le surplus prévu (ex. un déshumidificateur), pour qu'elles ne mangent pas leur propre surplus."
         }
       },
       "edit_tariff": {
@@ -105,25 +115,37 @@
       "edit_device_power_sensor": {
         "title": "Capteur de puissance de l'appareil",
         "description": "Capteur de puissance de {device}.",
-        "data": { "power_sensor": "Capteur de puissance (optionnel)" }
+        "data": {
+          "power_sensor": "Capteur de puissance (optionnel)"
+        }
       },
       "remove_device": {
         "title": "Supprimer un appareil",
-        "data": { "name": "Appareil à supprimer" }
+        "data": {
+          "name": "Appareil à supprimer"
+        }
       },
       "reorder_devices": {
         "title": "Réordonner les appareils",
         "description": "Un appareil par ligne. Les appareils en haut de la liste choisissent leur créneau solaire en premier.",
-        "data": { "order": "Ordre des appareils" }
+        "data": {
+          "order": "Ordre des appareils"
+        }
       },
       "add_program": {
         "title": "Ajouter un programme",
         "description": "Ajoute un programme à {device}. L'écran suivant demande ses phases.",
-        "data": { "program_name": "Nom du programme" }
+        "data": {
+          "program_name": "Nom du programme"
+        }
       },
       "add_program_phases": {
         "title": "Phases du programme",
-        "data": { "phases": "Phases", "auto_days": "Planification auto le", "phase_calibration_runs": "Recalibration des phases : cycles à utiliser" },
+        "data": {
+          "phases": "Phases",
+          "auto_days": "Planification auto le",
+          "phase_calibration_runs": "Recalibration des phases : cycles à utiliser"
+        },
         "data_description": {
           "phases": "Une phase par ligne : `20min@150W` ou `1.5h@150W`. Une estimation suffit, c'est corrigé automatiquement après des lancements réels.",
           "auto_days": "Cochez les jours de planification auto.",
@@ -133,11 +155,17 @@
       "edit_program": {
         "title": "Modifier un programme",
         "description": "Choisissez quel programme de {device} modifier.",
-        "data": { "program_name": "Programme" }
+        "data": {
+          "program_name": "Programme"
+        }
       },
       "edit_program_phases": {
         "title": "Phases du programme",
-        "data": { "phases": "Phases", "auto_days": "Planification auto le", "phase_calibration_runs": "Recalibration des phases : cycles à utiliser" },
+        "data": {
+          "phases": "Phases",
+          "auto_days": "Planification auto le",
+          "phase_calibration_runs": "Recalibration des phases : cycles à utiliser"
+        },
         "data_description": {
           "phases": "Une phase par ligne : `20min@150W` ou `1.5h@150W`. Remplace toute la liste. Une estimation suffit, c'est corrigé automatiquement après des lancements réels.",
           "auto_days": "Cochez les jours de planification auto.",
@@ -147,16 +175,22 @@
       "remove_program": {
         "title": "Supprimer un programme",
         "description": "Choisissez quel programme de {device} supprimer.",
-        "data": { "program_name": "Programme à supprimer" }
+        "data": {
+          "program_name": "Programme à supprimer"
+        }
       },
       "add_fixed_load": {
         "title": "Ajouter une charge fixe",
         "description": "L'écran suivant demande son horaire quotidien.",
-        "data": { "name": "Nom" }
+        "data": {
+          "name": "Nom"
+        }
       },
       "add_fixed_load_schedule": {
         "title": "Horaire de la charge fixe",
-        "data": { "schedule": "Horaire" },
+        "data": {
+          "schedule": "Horaire"
+        },
         "data_description": {
           "schedule": "Un point de rupture par ligne : `HH:MM@WATTSW`, ex. `07:00@100W`. La puissance tient jusqu'à la ligne suivante ; l'heure de la première ligne devient le départ ; la dernière ligne termine la journée à minuit si sa puissance est > 0, ou s'arrête là si elle vaut `0W`."
         }
@@ -164,18 +198,24 @@
       "edit_fixed_load": {
         "title": "Modifier une charge fixe",
         "description": "Choisissez l'horaire de quelle charge fixe modifier.",
-        "data": { "name": "Charge fixe" }
+        "data": {
+          "name": "Charge fixe"
+        }
       },
       "edit_fixed_load_schedule": {
         "title": "Horaire de la charge fixe",
-        "data": { "schedule": "Horaire" },
+        "data": {
+          "schedule": "Horaire"
+        },
         "data_description": {
           "schedule": "Un point de rupture par ligne : `HH:MM@WATTSW`, ex. `07:00@100W`. Remplace tout l'horaire."
         }
       },
       "remove_fixed_load": {
         "title": "Supprimer une charge fixe",
-        "data": { "name": "Charge fixe à supprimer" }
+        "data": {
+          "name": "Charge fixe à supprimer"
+        }
       }
     },
     "abort": {
