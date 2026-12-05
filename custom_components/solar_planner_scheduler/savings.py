@@ -115,15 +115,26 @@ def solar_gains(
     return savings, resale
 
 
-def payback(gains: float, investment: float, start: date, today: date) -> dict:
-    """Payback attributes, projected linearly from the average daily gains since start."""
+def payback(
+    savings: float,
+    investment: float,
+    start: date,
+    today: date,
+    resale: float = 0.0,
+    resale_start: date | None = None,
+) -> dict:
+    """Payback attributes, projected linearly: self-consumption savings averaged since start, resale
+    since resale_start, so days before a later resale activation don't dilute its rate."""
     days = max((today - start).days, 1)
+    resale_days = max((today - max(resale_start or start, start)).days, 1)
+    gains = savings + resale
+    daily = savings / days + resale / resale_days
     remaining = max(investment - gains, 0.0)
     payback_date = None
     if remaining == 0:
         payback_date = today
-    elif gains > 0:
-        payback_date = today + timedelta(days=round(remaining / (gains / days)))
+    elif daily > 0:
+        payback_date = today + timedelta(days=round(remaining / daily))
     return {
         "investment": investment,
         "remaining": round(remaining, 2),

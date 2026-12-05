@@ -298,6 +298,7 @@ class SolarSavingsSensor(SensorEntity):
         start_date = date.fromisoformat(data[CONF_SAVINGS_START_DATE])
         start = dt_util.start_of_local_day(start_date)
         resale_start = data.get(CONF_SAVINGS_RESALE_START_DATE)
+        resale_start_date = date.fromisoformat(resale_start) if resale_start else None
         energy = await self._statistics(start, sources.energy_ids(), {"energy": "kWh"}, {"change"})
         prices = await self._statistics(start, sources.price_entities(), None, {"mean"})
 
@@ -309,13 +310,20 @@ class SolarSavingsSensor(SensorEntity):
             hourly_sum(energy, sources.export),
             lookup(sources.import_price),
             lookup(sources.export_price),
-            resale_from=dt_util.start_of_local_day(date.fromisoformat(resale_start)) if resale_start else None,
+            resale_from=dt_util.start_of_local_day(resale_start_date) if resale_start_date else None,
         )
         gains = savings + resale
         self._attr_native_value = round(gains, 2)
         self._attr_extra_state_attributes = {
             "self_consumption_savings": round(savings, 2),
             "resale_revenue": round(resale, 2),
-            **payback(gains, float(data[CONF_SAVINGS_INVESTMENT]), start_date, dt_util.now().date()),
+            **payback(
+                savings,
+                float(data[CONF_SAVINGS_INVESTMENT]),
+                start_date,
+                dt_util.now().date(),
+                resale=resale,
+                resale_start=resale_start_date,
+            ),
         }
         self.async_write_ha_state()

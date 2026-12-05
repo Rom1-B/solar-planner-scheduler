@@ -138,7 +138,7 @@ def test_solar_gains_prices_each_hour_at_its_own_price():
 
 
 def test_payback_projects_linearly_from_the_daily_average():
-    attrs = payback(gains=100.0, investment=1000.0, start=date(2026, 7, 29), today=date(2026, 8, 8))
+    attrs = payback(savings=100.0, investment=1000.0, start=date(2026, 7, 29), today=date(2026, 8, 8))
     assert attrs["remaining"] == 900.0
     assert attrs["progress"] == 10.0
     # 10 €/day over 10 days, 900 € left: 90 more days.
@@ -148,22 +148,50 @@ def test_payback_projects_linearly_from_the_daily_average():
 
 
 def test_payback_is_reliable_only_after_a_full_year():
-    attrs = payback(gains=500.0, investment=1000.0, start=date(2026, 7, 29), today=date(2027, 7, 29))
+    attrs = payback(savings=500.0, investment=1000.0, start=date(2026, 7, 29), today=date(2027, 7, 29))
     assert attrs["estimate_reliable"] is True
 
 
 def test_payback_without_gains_yet_has_no_date():
-    attrs = payback(gains=0.0, investment=1000.0, start=date(2026, 7, 29), today=date(2026, 7, 29))
+    attrs = payback(savings=0.0, investment=1000.0, start=date(2026, 7, 29), today=date(2026, 7, 29))
     assert attrs["payback_date"] is None
     assert attrs["progress"] == 0.0
     assert attrs["days_of_data"] == 1
 
 
 def test_payback_once_paid_off_clamps_and_dates_today():
-    attrs = payback(gains=1200.0, investment=1000.0, start=date(2026, 7, 29), today=date(2036, 1, 1))
+    attrs = payback(savings=1200.0, investment=1000.0, start=date(2026, 7, 29), today=date(2036, 1, 1))
     assert attrs["remaining"] == 0.0
     assert attrs["progress"] == 100.0
     assert attrs["payback_date"] == "2036-01-01"
+
+
+def test_payback_averages_resale_only_since_its_activation():
+    # 10 €/day of savings over 100 days, resale since day 90: 50 € over 10 days, 5 €/day.
+    attrs = payback(
+        savings=1000.0,
+        investment=2550.0,
+        start=date(2026, 1, 1),
+        today=date(2026, 4, 11),
+        resale=50.0,
+        resale_start=date(2026, 4, 1),
+    )
+    assert attrs["remaining"] == 1500.0
+    # 15 €/day, not (1000 + 50) / 100 = 10.5 €/day.
+    assert attrs["payback_date"] == "2026-07-20"
+
+
+def test_payback_ignores_a_resale_start_before_the_installation():
+    attrs = payback(
+        savings=100.0,
+        investment=1000.0,
+        start=date(2026, 7, 29),
+        today=date(2026, 8, 8),
+        resale=100.0,
+        resale_start=date(2026, 1, 1),
+    )
+    # 20 €/day over the 10 days since installation, 800 € left: 40 more days.
+    assert attrs["payback_date"] == "2026-09-17"
 
 
 # --- SolarSavingsSensor ---
