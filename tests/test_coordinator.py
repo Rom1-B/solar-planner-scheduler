@@ -1455,6 +1455,7 @@ def test_strip_legacy_entry_data_keys_drops_production_and_consumption_entity():
         "subscription_price_monthly": 12.5,
         "savings_consumption_entity": "sensor.elec_0_energy",
         "savings_import_entity": "sensor.elec_1_energy",
+        "savings_resale_start_date": "2026-11-29",
         "savings_start_date": "2026-07-29",
     }
 

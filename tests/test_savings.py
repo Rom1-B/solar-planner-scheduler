@@ -4,23 +4,26 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.solar_planner_scheduler import sensor as sensor_module
 from custom_components.solar_planner_scheduler.const import (
     CONF_SAVINGS_ENABLED,
     CONF_SAVINGS_INVESTMENT,
-    CONF_SAVINGS_RESALE_START_DATE,
     CONF_SAVINGS_START_DATE,
     DOMAIN,
 )
 from custom_components.solar_planner_scheduler.savings import (
+    DayGains,
     Price,
+    clear_sky_weight,
+    daily_gains,
     energy_sources,
+    gain_totals,
     hourly_sum,
     payback,
     price_lookup,
-    solar_gains,
 )
 from custom_components.solar_planner_scheduler.sensor import SolarSavingsSensor
 
@@ -60,8 +63,8 @@ def test_energy_sources_collects_every_solar_source_export_meter_and_prices():
     sources = energy_sources(_PREFS)
     assert sources.solar == ["sensor.solar_old", "sensor.solar_new"]
     assert sources.export == ["sensor.grid_export"]
+    assert sources.compensation == ["sensor.grid_export_compensation"]
     assert sources.import_price == Price(entity="sensor.import_price")
-    assert sources.export_price == Price(number=0.09)
     assert sources.energy_ids() == {"sensor.solar_old", "sensor.solar_new", "sensor.grid_export"}
     assert sources.price_entities() == {"sensor.import_price"}
 
@@ -70,8 +73,13 @@ def test_energy_sources_without_prefs_or_prices_is_empty():
     assert energy_sources(None).solar == []
     sources = energy_sources({"energy_sources": [{"type": "grid", "stat_energy_from": "sensor.grid_import"}]})
     assert sources.export == []
+    assert sources.compensation == []
     assert sources.import_price is None
-    assert sources.export_price is None
+
+
+def test_energy_sources_prefers_a_configured_compensation_statistic():
+    grid = {"type": "grid", "stat_energy_to": "sensor.grid_export", "stat_compensation": "sensor.export_income"}
+    assert energy_sources({"energy_sources": [grid]}).compensation == ["sensor.export_income"]
 
 
 # --- hourly_sum() / price_lookup() ---
@@ -102,43 +110,61 @@ def test_price_lookup_fixed_number_and_missing_price():
     assert price_lookup(Price(entity="sensor.import_price"), [])(_hour(0)) == 0.0
 
 
-# --- solar_gains() ---
+# --- daily_gains() ---
 
 
-def test_solar_gains_values_self_consumption_at_import_and_export_at_export_price():
+def test_daily_gains_values_self_consumption_at_import_price_and_takes_has_export_income():
     solar = {_hour(0): 2.0, _hour(1): 3.0}
     exported = {_hour(0): 0.5, _hour(1): 1.0}
-    savings, resale = solar_gains(solar, exported, _flat(0.2), _flat(0.1))
-    assert savings == (1.5 + 2.0) * 0.2
-    assert resale == (0.5 + 1.0) * 0.1
+    daily = daily_gains(solar, exported, _flat(0.2), {_hour(0): 0.05, _hour(1): 0.1})
+    assert daily[_H0.date()].self_kwh == 3.5
+    assert daily[_H0.date()].export_kwh == 1.5
+    assert gain_totals(daily) == pytest.approx(((1.5 + 2.0) * 0.2, 0.15))
 
 
-def test_solar_gains_never_counts_an_hour_negative():
+def test_daily_gains_never_counts_an_hour_negative():
     """Export exceeding solar within an hour (meter skew) must not subtract from savings."""
-    savings, resale = solar_gains({_hour(0): 1.0, _hour(1): 1.0}, {_hour(0): 2.0}, _flat(1.0), _flat(0.0))
-    assert savings == 1.0
-    assert resale == 0.0
+    daily = daily_gains({_hour(0): 1.0, _hour(1): 1.0}, {_hour(0): 2.0}, _flat(1.0), {})
+    assert gain_totals(daily) == (1.0, 0.0)
 
 
-def test_solar_gains_counts_resale_only_from_resale_from_but_always_subtracts_export():
-    """Export before the resale contract starts earns nothing, yet still isn't self-consumed."""
+def test_daily_gains_subtracts_export_that_earned_nothing_yet():
+    """Export before HA's income statistic starts (no resale yet) still isn't self-consumed."""
     solar = {_hour(0): 2.0, _hour(1): 2.0}
     exported = {_hour(0): 1.0, _hour(1): 1.0}
-    savings, resale = solar_gains(solar, exported, _flat(0.2), _flat(0.1), resale_from=_hour(1))
-    assert savings == (1.0 + 1.0) * 0.2
-    assert resale == 1.0 * 0.1
+    daily = daily_gains(solar, exported, _flat(0.2), {_hour(1): 0.1})
+    assert gain_totals(daily) == ((1.0 + 1.0) * 0.2, 0.1)
+    assert daily[_H0.date()].export_kwh == 2.0
 
 
-def test_solar_gains_prices_each_hour_at_its_own_price():
-    savings, _ = solar_gains({_hour(0): 1.0, _hour(12): 1.0}, {}, lambda t: 0.3 if t == _hour(0) else 0.1, _flat(0.0))
-    assert savings == 0.4
+def test_daily_gains_prices_each_hour_at_its_own_price():
+    daily = daily_gains({_hour(0): 1.0, _hour(12): 1.0}, {}, lambda t: 0.3 if t == _hour(0) else 0.1, {})
+    assert gain_totals(daily)[0] == 0.4
+
+
+# --- clear_sky_weight() ---
+
+
+def test_clear_sky_weight_follows_the_seasons_of_each_hemisphere():
+    june, december = date(2026, 6, 21), date(2026, 12, 21)
+    # Mid France: a clear June day brings about 4 times a December one.
+    assert 3.0 < clear_sky_weight(june, 47.0) / clear_sky_weight(december, 47.0) < 5.0
+    assert clear_sky_weight(december, -35.0) > clear_sky_weight(june, -35.0)
+    # Polar night: no sun, no crash.
+    assert clear_sky_weight(december, 80.0) == 0.0
+    assert clear_sky_weight(june, 90.0) > 0.0
 
 
 # --- payback() ---
 
 
+def _daily(first: date, days: int, self_kwh: float, export_kwh: float = 0.0, sold: float = 0.0) -> dict:
+    """Self-consumption valued at 1 €/kWh."""
+    return {first + timedelta(days=i): DayGains(self_kwh, export_kwh, self_kwh, sold) for i in range(days)}
+
+
 def test_payback_projects_linearly_from_the_daily_average():
-    attrs = payback(savings=100.0, investment=1000.0, start=date(2026, 7, 29), today=date(2026, 8, 8))
+    attrs = payback(_daily(date(2026, 7, 29), 10, 10.0), 1000.0, date(2026, 7, 29), date(2026, 8, 8))
     assert attrs["remaining"] == 900.0
     assert attrs["progress"] == 10.0
     # 10 €/day over 10 days, 900 € left: 90 more days.
@@ -148,50 +174,69 @@ def test_payback_projects_linearly_from_the_daily_average():
 
 
 def test_payback_is_reliable_only_after_a_full_year():
-    attrs = payback(savings=500.0, investment=1000.0, start=date(2026, 7, 29), today=date(2027, 7, 29))
+    attrs = payback(_daily(date(2026, 7, 29), 365, 1.0), 1000.0, date(2026, 7, 29), date(2027, 7, 29))
     assert attrs["estimate_reliable"] is True
 
 
 def test_payback_without_gains_yet_has_no_date():
-    attrs = payback(savings=0.0, investment=1000.0, start=date(2026, 7, 29), today=date(2026, 7, 29))
+    attrs = payback({}, 1000.0, date(2026, 7, 29), date(2026, 7, 29))
     assert attrs["payback_date"] is None
     assert attrs["progress"] == 0.0
     assert attrs["days_of_data"] == 1
 
 
 def test_payback_once_paid_off_clamps_and_dates_today():
-    attrs = payback(savings=1200.0, investment=1000.0, start=date(2026, 7, 29), today=date(2036, 1, 1))
+    attrs = payback({date(2026, 8, 1): DayGains(saved=1200.0)}, 1000.0, date(2026, 7, 29), date(2036, 1, 1))
     assert attrs["remaining"] == 0.0
     assert attrs["progress"] == 100.0
     assert attrs["payback_date"] == "2036-01-01"
 
 
-def test_payback_averages_resale_only_since_its_activation():
-    # 10 €/day of savings over 100 days, resale since day 90: 50 € over 10 days, 5 €/day.
-    attrs = payback(
-        savings=1000.0,
-        investment=2550.0,
-        start=date(2026, 1, 1),
-        today=date(2026, 4, 11),
-        resale=50.0,
-        resale_start=date(2026, 4, 1),
-    )
-    assert attrs["remaining"] == 1500.0
-    # 15 €/day, not (1000 + 50) / 100 = 10.5 €/day.
-    assert attrs["payback_date"] == "2026-07-20"
+def test_payback_projects_export_since_installation_at_the_realized_export_price():
+    # 10 kWh/day exported since installation, paid only the last 2 days at 0.5 €/kWh.
+    daily = _daily(date(2026, 7, 29), 8, 10.0, 10.0)
+    daily.update(_daily(date(2026, 8, 6), 2, 10.0, 10.0, 5.0))
+    attrs = payback(daily, 1000.0, date(2026, 7, 29), date(2026, 8, 8))
+    assert attrs["remaining"] == 890.0
+    # 10 € saved + 10 kWh x 0.5 € sold per day: 60 more days.
+    assert attrs["payback_date"] == "2026-10-07"
 
 
-def test_payback_ignores_a_resale_start_before_the_installation():
+def test_payback_does_not_value_export_before_any_income():
+    attrs = payback(_daily(date(2026, 7, 29), 10, 10.0, 10.0), 1000.0, date(2026, 7, 29), date(2026, 8, 8))
+    assert attrs["payback_date"] == "2026-11-06"
+
+
+def test_payback_values_self_consumption_at_the_recent_import_price():
+    # 1 €/kWh the first 30 days, 2 €/kWh the last 30.
+    daily = _daily(date(2026, 1, 1), 30, 10.0)
+    daily.update({day: gains._replace(saved=20.0) for day, gains in _daily(date(2026, 1, 31), 30, 10.0).items()})
+    attrs = payback(daily, 2100.0, date(2026, 1, 1), date(2026, 3, 2))
+    assert attrs["remaining"] == 1200.0
+    # 20 €/day, not the 15 €/day average.
+    assert attrs["payback_date"] == "2026-05-01"
+
+
+def test_payback_measures_its_rate_over_the_last_year_only():
+    # 10 kWh/day the first year, 20 kWh/day the second: projected at 20 €/day, not 15.
+    daily = _daily(date(2026, 1, 1), 365, 10.0)
+    daily.update(_daily(date(2027, 1, 1), 365, 20.0))
+    attrs = payback(daily, 12950.0, date(2026, 1, 1), date(2028, 1, 1))
+    assert attrs["remaining"] == 2000.0
+    assert attrs["payback_date"] == "2028-04-10"
+
+
+def test_payback_scales_its_rate_by_the_expected_production_of_past_and_future_days():
+    # Past days expected to produce twice as much as future ones: 10 €/day observed, 5 €/day ahead.
+    today = date(2026, 8, 8)
     attrs = payback(
-        savings=100.0,
-        investment=1000.0,
-        start=date(2026, 7, 29),
-        today=date(2026, 8, 8),
-        resale=100.0,
-        resale_start=date(2026, 1, 1),
+        _daily(date(2026, 7, 29), 10, 10.0),
+        1000.0,
+        date(2026, 7, 29),
+        today,
+        weight=lambda day: 2.0 if day < today else 1.0,
     )
-    # 20 €/day over the 10 days since installation, 800 € left: 40 more days.
-    assert attrs["payback_date"] == "2026-09-17"
+    assert attrs["payback_date"] == "2027-02-04"
 
 
 # --- SolarSavingsSensor ---
@@ -246,6 +291,7 @@ async def test_savings_sensor_sums_self_consumption_and_resale_from_energy_prefs
         "sensor.solar_old": [{"start": _hour(0).timestamp(), "change": 2.0}],
         "sensor.solar_new": [{"start": _hour(1).timestamp(), "change": 3.0}],
         "sensor.grid_export": [{"start": _hour(1).timestamp(), "change": 1.0}],
+        "sensor.grid_export_compensation": [{"start": _hour(1).timestamp(), "change": 0.09}],
         "sensor.import_price": [{"start": _hour(0).timestamp(), "mean": 0.2}],
     }
     sensor, calls = await _refreshed_sensor(hass, monkeypatch, _entry_data(), _PREFS, stats)
@@ -257,7 +303,7 @@ async def test_savings_sensor_sums_self_consumption_and_resale_from_energy_prefs
     assert attrs["self_consumption_savings"] == round(savings, 2)
     assert attrs["resale_revenue"] == round(resale, 2)
     assert attrs["investment"] == 10900.0
-    energy_call, price_call = calls
+    energy_call, income_call, price_call = calls
     assert energy_call[0].date() == date(2026, 7, 29)
     assert energy_call[2:] == (
         {"sensor.solar_old", "sensor.solar_new", "sensor.grid_export"},
@@ -265,24 +311,8 @@ async def test_savings_sensor_sums_self_consumption_and_resale_from_energy_prefs
         {"energy": "kWh"},
         {"change"},
     )
+    assert income_call[2:] == ({"sensor.grid_export_compensation"}, "hour", None, {"change"})
     assert price_call[2:] == ({"sensor.import_price"}, "hour", None, {"mean"})
-
-
-async def test_savings_sensor_ignores_export_revenue_before_the_resale_start_date(hass, monkeypatch):
-    day1 = datetime(2026, 8, 1, 10, tzinfo=UTC)
-    stats = {
-        "sensor.solar_new": [{"start": day1.timestamp(), "change": 3.0}],
-        "sensor.grid_export": [
-            {"start": day1.timestamp(), "change": 1.0},
-            {"start": (day1 + timedelta(days=2)).timestamp(), "change": 2.0},
-        ],
-        "sensor.import_price": [{"start": day1.timestamp(), "mean": 0.2}],
-    }
-    data = _entry_data(**{CONF_SAVINGS_RESALE_START_DATE: "2026-08-02"})
-    sensor, _ = await _refreshed_sensor(hass, monkeypatch, data, _PREFS, stats)
-
-    assert sensor.extra_state_attributes["self_consumption_savings"] == round((3.0 - 1.0) * 0.2, 2)
-    assert sensor.extra_state_attributes["resale_revenue"] == round(2.0 * 0.09, 2)
 
 
 async def test_savings_sensor_is_none_when_disabled_or_energy_dashboard_incomplete(hass, monkeypatch):

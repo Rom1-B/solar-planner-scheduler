@@ -33,7 +33,6 @@ from .const import (
     CONF_PROGRAMS,
     CONF_SAVINGS_ENABLED,
     CONF_SAVINGS_INVESTMENT,
-    CONF_SAVINGS_RESALE_START_DATE,
     CONF_SAVINGS_START_DATE,
     CONF_START_TIME,
     CONF_TARIFF_BANDS,
@@ -242,9 +241,6 @@ def _savings_schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
             ): selector.NumberSelector(
                 selector.NumberSelectorConfig(min=0, step=0.01, mode=selector.NumberSelectorMode.BOX)
             ),
-            vol.Optional(
-                CONF_SAVINGS_RESALE_START_DATE, description=_suggested(CONF_SAVINGS_RESALE_START_DATE)
-            ): selector.DateSelector(),
         }
     )
 
@@ -421,9 +417,8 @@ class SolarPlannerSchedulerOptionsFlow(config_entries.OptionsFlow):
                     return self.async_show_form(
                         step_id="edit_savings", data_schema=_savings_schema(user_input), errors=missing
                     )
-            # Every savings key is rewritten, so a cleared optional field really goes away.
             new_data = {**self.config_entry.data}
-            for key in (CONF_SAVINGS_ENABLED, *required, CONF_SAVINGS_RESALE_START_DATE):
+            for key in (CONF_SAVINGS_ENABLED, *required):
                 new_data.pop(key, None)
             new_data.update({key: value for key, value in user_input.items() if value not in (None, "")})
             self.hass.config_entries.async_update_entry(self.config_entry, data=new_data)

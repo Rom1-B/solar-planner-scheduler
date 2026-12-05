@@ -61,7 +61,7 @@ Everything else is managed from Settings > Devices & services > Solar Planner Sc
 | **Fixed load** | Something drawing power that you don't control (pool pump, heat pump on a timer), with the same phases format. It's subtracted from available solar when scheduling everything else. |
 | **Background consumption** (optional, base settings) | Learns what the house draws besides your devices, so slots and the forecast surplus account for it: per 30 min of the day, the median over recent days (up to 14, limited in practice by the recorder's 5 minute statistics retention, 10 days by default) of the Energy dashboard's consumption (grid import + solar + battery discharge - export - battery charge), minus the configured devices' power sensors and any loads you list as excluded (e.g. a dehumidifier driven by the forecast surplus). Relearned daily, so it follows the seasons. Shown on the card as a grey fixed load. Replaces a fixed load declared for the same purpose: remove that one. |
 | **Tariffs** (optional) | Price bands, `HH:MM@price`, one per line. Once enabled, scheduling picks the cheapest window instead of just the sunniest one. |
-| **Solar savings** (optional) | Installation date, net cost, and optionally the date resale started. Meters and prices come from your Energy dashboard, which needs a solar source and a grid import price. |
+| **Solar savings** (optional) | Installation date and net cost. Meters, prices and export income come from your Energy dashboard, which needs a solar source and a grid import price. |
 
 ### Scheduling behavior
 
@@ -94,8 +94,8 @@ Integration-wide:
 <summary>How savings and payback are computed</summary>
 
 Recomputed every hour from Home Assistant's long-term statistics and the Energy dashboard's configuration.
-For each hour: (solar minus grid export) at the import price (`self_consumption_savings`), plus grid export at the export price (`resale_revenue`, 0 without an export price, counted only from the optional resale start date, e.g. a resale contract signed after installation). Hours before a price entity's first recorded value use that first value.
-Payback attributes: `investment`, `remaining`, `progress` (%), `payback_date` (projected from the average daily savings since installation plus the average daily resale since the resale start date) and `estimate_reliable`, false until a full year of data, since a projection made from summer months alone is optimistic.
+For each hour: (solar minus grid export) at the import price (`self_consumption_savings`), plus the export income Home Assistant records once an export price is set (`resale_revenue`, never retroactive, so export before a resale contract earns nothing). Hours before a price entity's first recorded value use that first value.
+Payback attributes: `investment`, `remaining`, `progress` (%), `payback_date` and `estimate_reliable`, false until a full year of data. `payback_date` projects the self-consumed and exported kWh measured over the last 365 days at most, weighted by the clear-sky sunshine of each day at your latitude (a winter week is not extrapolated as if the whole year were winter), at the import price and export income per kWh realized over the last 30 days.
 
 </details>
 

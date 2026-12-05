@@ -12,9 +12,16 @@ from bisect import bisect_right
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from math import acos, cos, pi, radians, sin, tan
+from typing import NamedTuple
 
 # Below one year of data, a payback projection is biased by the seasons covered so far.
 FULL_YEAR_DAYS = 365
+# Payback rates are measured over the last year at most, so every season counts once.
+ROLLING_DAYS = 365
+MAX_PAYBACK_DAYS = 100 * 365
+# Self-consumption is projected at the import price realized over these last days.
+RECENT_PRICE_DAYS = 30
 
 
 @dataclass
@@ -29,14 +36,14 @@ class Price:
 class EnergySources:
     solar: list[str] = field(default_factory=list)
     export: list[str] = field(default_factory=list)
+    compensation: list[str] = field(default_factory=list)
     import_price: Price | None = None
-    export_price: Price | None = None
 
     def energy_ids(self) -> set[str]:
         return {*self.solar, *self.export}
 
     def price_entities(self) -> set[str]:
-        return {p.entity for p in (self.import_price, self.export_price) if p and p.entity}
+        return {self.import_price.entity} if self.import_price and self.import_price.entity else set()
 
 
 def _price(entity: str | None, number: float | None) -> Price | None:
@@ -48,10 +55,13 @@ def _price(entity: str | None, number: float | None) -> Price | None:
 
 
 def energy_sources(prefs: dict | None) -> EnergySources:
-    """Solar meters, grid export meters and prices from the Energy dashboard preferences.
+    """Solar meters, grid export meters, their export income and the import price from the Energy
+    dashboard preferences.
 
-    Every solar source and every grid's export meter is summed; the import/export price comes from
-    the first grid source that defines one.
+    Every solar source and every grid's export meter is summed; export income is HA's own statistic
+    (the configured stat_compensation, else the "<export meter>_compensation" sensor it creates once
+    an export price is set, never retroactive); the import price comes from the first grid source
+    that defines one.
     """
     sources = EnergySources()
     for source in (prefs or {}).get("energy_sources", []):
@@ -60,17 +70,17 @@ def energy_sources(prefs: dict | None) -> EnergySources:
         elif source.get("type") == "grid":
             if source.get("stat_energy_to"):
                 sources.export.append(source["stat_energy_to"])
+                sources.compensation.append(
+                    source.get("stat_compensation") or f"{source['stat_energy_to']}_compensation"
+                )
             sources.import_price = sources.import_price or _price(
                 source.get("entity_energy_price"), source.get("number_energy_price")
-            )
-            sources.export_price = sources.export_price or _price(
-                source.get("entity_energy_price_export"), source.get("number_energy_price_export")
             )
     return sources
 
 
 def hourly_sum(rows_by_id: dict[str, list[dict]], ids: list[str]) -> dict[datetime, float]:
-    """Per-hour sum of `change` (kWh) across the given statistics. Rows: `start` (datetime), `change`."""
+    """Per-hour sum of `change` across the given statistics. Rows: `start` (datetime), `change`."""
     total: dict[datetime, float] = {}
     for statistic_id in ids:
         for row in rows_by_id.get(statistic_id, []):
@@ -96,45 +106,101 @@ def price_lookup(price: Price | None, means: list[dict]) -> Callable[[datetime],
     return at
 
 
-def solar_gains(
+class DayGains(NamedTuple):
+    self_kwh: float = 0.0
+    export_kwh: float = 0.0
+    saved: float = 0.0
+    sold: float = 0.0
+
+
+def daily_gains(
     solar: dict[datetime, float],
     exported: dict[datetime, float],
     import_price: Callable[[datetime], float],
-    export_price: Callable[[datetime], float],
-    resale_from: datetime | None = None,
-) -> tuple[float, float]:
-    """(self-consumption savings, resale revenue): per hour, max(0, solar - export) at the import
-    price, and export at the export price from resale_from on (a resale contract often starts
-    after the installation; export before it still isn't self-consumption)."""
-    savings = sum(max(0.0, kwh - exported.get(hour, 0.0)) * import_price(hour) for hour, kwh in solar.items())
-    resale = sum(
-        kwh * export_price(hour)
-        for hour, kwh in exported.items()
-        if kwh > 0 and (resale_from is None or hour >= resale_from)
+    income: dict[datetime, float],
+) -> dict[date, DayGains]:
+    """Per day, self-consumed and exported kWh and their value: per hour, max(0, solar - export) at
+    the import price, and HA's export income (zero before a resale contract started)."""
+    days: dict[date, DayGains] = {}
+    for hour, kwh in solar.items():
+        day = days.get(hour.date(), DayGains())
+        self_kwh = max(0.0, kwh - exported.get(hour, 0.0))
+        days[hour.date()] = day._replace(
+            self_kwh=day.self_kwh + self_kwh, saved=day.saved + self_kwh * import_price(hour)
+        )
+    for hour, kwh in exported.items():
+        if kwh > 0:
+            day = days.get(hour.date(), DayGains())
+            days[hour.date()] = day._replace(export_kwh=day.export_kwh + kwh)
+    for hour, euros in income.items():
+        day = days.get(hour.date(), DayGains())
+        days[hour.date()] = day._replace(sold=day.sold + euros)
+    return days
+
+
+def gain_totals(daily: dict[date, DayGains]) -> tuple[float, float]:
+    """(self-consumption savings, resale revenue) summed over every day."""
+    return sum(day.saved for day in daily.values()), sum(day.sold for day in daily.values())
+
+
+def clear_sky_weight(day: date, latitude: float) -> float:
+    """Daily extraterrestrial irradiation on a horizontal surface, relative: the seasonal shape of
+    solar production at this latitude, used to weight days in the payback projection."""
+    n = day.timetuple().tm_yday
+    phi = radians(max(-89.0, min(89.0, latitude)))
+    declination = radians(23.45) * sin(2 * pi * (284 + n) / 365)
+    sunset = acos(max(-1.0, min(1.0, -tan(phi) * tan(declination))))
+    return (1 + 0.033 * cos(2 * pi * n / 365)) * (
+        sunset * sin(phi) * sin(declination) + cos(phi) * cos(declination) * sin(sunset)
     )
-    return savings, resale
+
+
+def _days(first: date, today: date) -> list[date]:
+    return [first + timedelta(days=i) for i in range((today - first).days)]
+
+
+def _realized(days: list[DayGains], kwh: str, value: str) -> float:
+    """Price per kWh realized over these days, 0 without energy."""
+    energy = sum(getattr(day, kwh) for day in days)
+    return sum(getattr(day, value) for day in days) / energy if energy > 0 else 0.0
 
 
 def payback(
-    savings: float,
+    daily: dict[date, DayGains],
     investment: float,
     start: date,
     today: date,
-    resale: float = 0.0,
-    resale_start: date | None = None,
+    weight: Callable[[date], float] = lambda _day: 1.0,
 ) -> dict:
-    """Payback attributes, projected linearly: self-consumption savings averaged since start, resale
-    since resale_start, so days before a later resale activation don't dilute its rate."""
+    """Payback attributes. Self-consumed and exported kWh over the complete days since start (last
+    year at most), divided by those days' expected production (weight), are projected day by day
+    with each future day's weight, valued at the prices realized over the last RECENT_PRICE_DAYS:
+    import price for self-consumption, export income per exported kWh since resale first paid."""
     days = max((today - start).days, 1)
-    resale_days = max((today - max(resale_start or start, start)).days, 1)
+    savings, resale = gain_totals(daily)
     gains = savings + resale
-    daily = savings / days + resale / resale_days
+    window_days = _days(max(start, today - timedelta(days=ROLLING_DAYS)), today)
+    window = [daily.get(day, DayGains()) for day in window_days]
+    expected = sum(weight(day) for day in window_days)
+    self_rate = sum(day.self_kwh for day in window) / expected if expected > 0 else 0.0
+    export_rate = sum(day.export_kwh for day in window) / expected if expected > 0 else 0.0
+    resale_start = min((day for day, gains_ in daily.items() if gains_.sold > 0), default=None)
+    import_price = _realized(window[-RECENT_PRICE_DAYS:], "self_kwh", "saved")
+    resold = [daily.get(day, DayGains()) for day in window_days if resale_start and day >= resale_start]
+    export_price = _realized(resold[-RECENT_PRICE_DAYS:], "export_kwh", "sold")
+    daily_value = self_rate * import_price + export_rate * export_price
     remaining = max(investment - gains, 0.0)
     payback_date = None
     if remaining == 0:
         payback_date = today
-    elif daily > 0:
-        payback_date = today + timedelta(days=round(remaining / daily))
+    elif daily_value > 0:
+        covered, day = 0.0, today
+        for _ in range(MAX_PAYBACK_DAYS):
+            day += timedelta(days=1)
+            covered += daily_value * weight(day)
+            if covered >= remaining:
+                payback_date = day
+                break
     return {
         "investment": investment,
         "remaining": round(remaining, 2),

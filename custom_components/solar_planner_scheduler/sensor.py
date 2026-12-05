@@ -33,7 +33,6 @@ from .const import (
     CONF_PROGRAMS,
     CONF_SAVINGS_ENABLED,
     CONF_SAVINGS_INVESTMENT,
-    CONF_SAVINGS_RESALE_START_DATE,
     CONF_SAVINGS_START_DATE,
     CONF_START_TIME,
     CONF_TARIFF_BANDS,
@@ -41,7 +40,7 @@ from .const import (
 )
 from .coordinator import SolarPlannerSchedulerCoordinator
 from .forecast_providers import resolve_forecast_history_entities
-from .savings import energy_sources, hourly_sum, payback, price_lookup, solar_gains
+from .savings import clear_sky_weight, daily_gains, energy_sources, gain_totals, hourly_sum, payback, price_lookup
 from .scheduling import price_at
 
 # Hourly statistics are compiled a few seconds past the hour; this leaves a wide margin.
@@ -297,33 +296,29 @@ class SolarSavingsSensor(SensorEntity):
             return
         start_date = date.fromisoformat(data[CONF_SAVINGS_START_DATE])
         start = dt_util.start_of_local_day(start_date)
-        resale_start = data.get(CONF_SAVINGS_RESALE_START_DATE)
-        resale_start_date = date.fromisoformat(resale_start) if resale_start else None
         energy = await self._statistics(start, sources.energy_ids(), {"energy": "kWh"}, {"change"})
+        income = await self._statistics(start, set(sources.compensation), None, {"change"})
         prices = await self._statistics(start, sources.price_entities(), None, {"mean"})
-
-        def lookup(price):
-            return price_lookup(price, prices.get(price.entity, []) if price and price.entity else [])
-
-        savings, resale = solar_gains(
+        import_price = sources.import_price
+        daily = daily_gains(
             hourly_sum(energy, sources.solar),
             hourly_sum(energy, sources.export),
-            lookup(sources.import_price),
-            lookup(sources.export_price),
-            resale_from=dt_util.start_of_local_day(resale_start_date) if resale_start_date else None,
+            price_lookup(import_price, prices.get(import_price.entity, []) if import_price.entity else []),
+            hourly_sum(income, sources.compensation),
         )
+        savings, resale = gain_totals(daily)
         gains = savings + resale
+        latitude = self.hass.config.latitude
         self._attr_native_value = round(gains, 2)
         self._attr_extra_state_attributes = {
             "self_consumption_savings": round(savings, 2),
             "resale_revenue": round(resale, 2),
             **payback(
-                savings,
+                daily,
                 float(data[CONF_SAVINGS_INVESTMENT]),
                 start_date,
                 dt_util.now().date(),
-                resale=resale,
-                resale_start=resale_start_date,
+                weight=lambda day: clear_sky_weight(day, latitude),
             ),
         }
         self.async_write_ha_state()

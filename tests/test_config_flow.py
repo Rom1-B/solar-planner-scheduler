@@ -39,7 +39,6 @@ from custom_components.solar_planner_scheduler.const import (
     CONF_PROGRAMS,
     CONF_SAVINGS_ENABLED,
     CONF_SAVINGS_INVESTMENT,
-    CONF_SAVINGS_RESALE_START_DATE,
     CONF_SAVINGS_START_DATE,
     CONF_START_TIME,
     CONF_TARIFF_BANDS,
@@ -433,17 +432,6 @@ async def test_edit_savings_writes_its_fields_to_entry_data_without_touching_oth
     assert result["type"] == "menu"
     assert {key: entry.data[key] for key in _SAVINGS_INPUT} == _SAVINGS_INPUT
     assert entry.data[CONF_MAX_SIMULTANEOUS_POWER] == max_power
-
-
-async def test_edit_savings_stores_and_clears_the_optional_resale_start_date(hass, enable_custom_integrations):
-    entry = _entry(hass, [])
-    await _submit_savings(hass, entry, {**_SAVINGS_INPUT, CONF_SAVINGS_RESALE_START_DATE: "2026-12-01"})
-    assert entry.data[CONF_SAVINGS_RESALE_START_DATE] == "2026-12-01"
-
-    await _submit_savings(hass, entry, _SAVINGS_INPUT)
-
-    assert CONF_SAVINGS_RESALE_START_DATE not in entry.data
-    assert entry.data[CONF_SAVINGS_START_DATE] == "2026-07-29"
 
 
 async def test_edit_savings_enabled_requires_start_date_and_investment(hass, enable_custom_integrations):

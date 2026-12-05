@@ -213,12 +213,14 @@ def strip_legacy_device_options(devices: list[dict]) -> tuple[list[dict], bool]:
 # by any code (scheduling ranks by €/kWh deficit cost, never touches a flat monthly fee); dropped
 # outright, no replacement field anywhere, nothing in this project computes a real monthly bill.
 # savings_*_entity: 0.7.0's savings meters, superseded by the Energy dashboard's configuration.
+# savings_resale_start_date: superseded by HA's own export income statistic, which starts with the price.
 LEGACY_ENTRY_DATA_KEYS = (
     "production_entity",
     "consumption_entity",
     "subscription_price_monthly",
     "savings_consumption_entity",
     "savings_import_entity",
+    "savings_resale_start_date",
 )
 
 

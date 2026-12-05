@@ -93,15 +93,11 @@
       },
       "edit_savings": {
         "title": "Track solar savings",
-        "description": "Values solar energy from the Energy dashboard's configuration since the installation date: the share used at home (solar minus export, per hour) at the import price, plus export at the export price. Used to track the installation's payback.",
+        "description": "Values solar energy from the Energy dashboard's configuration since the installation date: the share used at home (solar minus export, per hour) at the import price, plus the export income Home Assistant records once an export price is set. Used to track the installation's payback.",
         "data": {
           "savings_enabled": "Enable savings tracking",
           "savings_start_date": "Installation date",
-          "savings_investment": "Net installation cost",
-          "savings_resale_start_date": "Resale start date"
-        },
-        "data_description": {
-          "savings_resale_start_date": "Optional: export earns nothing before this date (e.g. a resale contract signed after installation). Empty: from the installation date."
+          "savings_investment": "Net installation cost"
         }
       },
       "add_device": {
