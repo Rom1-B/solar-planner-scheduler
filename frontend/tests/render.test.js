@@ -564,53 +564,55 @@ function expectedVisibleDayCount(chartHoursPast, chartHoursFuture) {
   return lastOffset - firstOffset + 1;
 }
 
-test("a daily fixed load's occurrence count follows chart_hours_future, not forecast_tomorrow_entity", () => {
-  const narrow = buildCard();
-  narrow._config.chart_hours_past = 0;
-  narrow._config.chart_hours_future = 1;
-  narrow._render();
-  const fixedRectsNarrow = rectsWithClass(narrow.shadowRoot.innerHTML, "fixed");
-  assert.equal(
-    fixedRectsNarrow.length,
-    expectedVisibleDayCount(0, 1),
-    `expected one PAC occurrence per visible day, got ${fixedRectsNarrow.length}`
-  );
+// Pinned: before 6:00 or after 23:00 the window crosses midnight and a calendar-day count no longer matches.
+test("a daily fixed load's occurrence count follows chart_hours_future, not forecast_tomorrow_entity", () =>
+  withFixedNow(12, 0, () => {
+    const narrow = buildCard();
+    narrow._config.chart_hours_past = 0;
+    narrow._config.chart_hours_future = 1;
+    narrow._render();
+    const fixedRectsNarrow = rectsWithClass(narrow.shadowRoot.innerHTML, "fixed");
+    assert.equal(
+      fixedRectsNarrow.length,
+      expectedVisibleDayCount(0, 1),
+      `expected one PAC occurrence per visible day, got ${fixedRectsNarrow.length}`
+    );
 
-  const wide = buildCard();
-  wide._config.chart_hours_past = 6;
-  wide._config.chart_hours_future = 48;
-  wide._render();
-  const htmlWide = wide.shadowRoot.innerHTML;
-  const fixedRectsWide = rectsWithClass(htmlWide, "fixed");
-  assert.equal(
-    fixedRectsWide.length,
-    expectedVisibleDayCount(6, 48),
-    `expected one PAC occurrence per visible day, got ${fixedRectsWide.length}`
-  );
-  assert.ok(fixedRectsWide.length > fixedRectsNarrow.length, "expected more PAC occurrences with a wider future window");
+    const wide = buildCard();
+    wide._config.chart_hours_past = 6;
+    wide._config.chart_hours_future = 48;
+    wide._render();
+    const htmlWide = wide.shadowRoot.innerHTML;
+    const fixedRectsWide = rectsWithClass(htmlWide, "fixed");
+    assert.equal(
+      fixedRectsWide.length,
+      expectedVisibleDayCount(6, 48),
+      `expected one PAC occurrence per visible day, got ${fixedRectsWide.length}`
+    );
+    assert.ok(fixedRectsWide.length > fixedRectsNarrow.length, "expected more PAC occurrences with a wider future window");
 
-  // Enabling forecast_tomorrow_entity must not change how many days the fixed load renders on.
-  const wideWithForecast = buildCard();
-  wideWithForecast._config.chart_hours_past = 6;
-  wideWithForecast._config.chart_hours_future = 48;
-  enableTomorrowForecast(wideWithForecast);
-  const dayStart = new Date();
-  dayStart.setHours(0, 0, 0, 0);
-  const tomorrowStart = new Date(dayStart);
-  tomorrowStart.setDate(tomorrowStart.getDate() + 1);
-  addForecastPoints(wideWithForecast, buildForecast(tomorrowStart));
-  wideWithForecast._render();
-  const fixedRectsWideWithForecast = rectsWithClass(wideWithForecast.shadowRoot.innerHTML, "fixed");
-  assert.equal(
-    fixedRectsWideWithForecast.length,
-    fixedRectsWide.length,
-    "expected forecast_tomorrow_entity to not affect the fixed-load occurrence count"
-  );
+    // Enabling forecast_tomorrow_entity must not change how many days the fixed load renders on.
+    const wideWithForecast = buildCard();
+    wideWithForecast._config.chart_hours_past = 6;
+    wideWithForecast._config.chart_hours_future = 48;
+    enableTomorrowForecast(wideWithForecast);
+    const dayStart = new Date();
+    dayStart.setHours(0, 0, 0, 0);
+    const tomorrowStart = new Date(dayStart);
+    tomorrowStart.setDate(tomorrowStart.getDate() + 1);
+    addForecastPoints(wideWithForecast, buildForecast(tomorrowStart));
+    wideWithForecast._render();
+    const fixedRectsWideWithForecast = rectsWithClass(wideWithForecast.shadowRoot.innerHTML, "fixed");
+    assert.equal(
+      fixedRectsWideWithForecast.length,
+      fixedRectsWide.length,
+      "expected forecast_tomorrow_entity to not affect the fixed-load occurrence count"
+    );
 
-  const ganttHeight = parseFloat(/<svg class="gantt" viewBox="0 0 [\d.]+ ([\d.]+)/.exec(htmlWide)?.[1] ?? "NaN");
-  const ganttHeightNarrow = parseFloat(/<svg class="gantt" viewBox="0 0 [\d.]+ ([\d.]+)/.exec(narrow.shadowRoot.innerHTML)?.[1] ?? "NaN");
-  assert.ok(Math.abs(ganttHeight - ganttHeightNarrow) < 0.1, `expected the same lane count/gantt height, got ${ganttHeight} vs ${ganttHeightNarrow}`);
-});
+    const ganttHeight = parseFloat(/<svg class="gantt" viewBox="0 0 [\d.]+ ([\d.]+)/.exec(htmlWide)?.[1] ?? "NaN");
+    const ganttHeightNarrow = parseFloat(/<svg class="gantt" viewBox="0 0 [\d.]+ ([\d.]+)/.exec(narrow.shadowRoot.innerHTML)?.[1] ?? "NaN");
+    assert.ok(Math.abs(ganttHeight - ganttHeightNarrow) < 0.1, `expected the same lane count/gantt height, got ${ganttHeight} vs ${ganttHeightNarrow}`);
+  }));
 
 test("the table marks tomorrow's fixed-load occurrence so it doesn't read as an unexplained duplicate", () => {
   const dayStart = new Date();
