@@ -85,9 +85,11 @@
         "data": {
           "price_tracking_enabled": "Enable tariff tracking",
           "subscription_price_monthly": "Monthly subscription price",
+          "energy_price": "Fixed price from the Energy dashboard",
           "tariff_bands_text": "Price bands (kWh)"
         },
         "data_description": {
+          "energy_price": "Use the grid import price set in the Energy dashboard (its entity's current value, or its fixed number) at every hour. A price that varies during the day (peak/off-peak) is not followed: use the bands below instead. The bands stay the fallback when the Energy dashboard price has no value.",
           "tariff_bands_text": "One band per line: `HH:MM@price`, e.g. `22:00@0.1589`."
         }
       },

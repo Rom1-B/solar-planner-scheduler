@@ -85,9 +85,11 @@
         "data": {
           "price_tracking_enabled": "Activer le suivi tarifaire",
           "subscription_price_monthly": "Prix d'abonnement mensuel",
+          "energy_price": "Prix fixe du tableau de bord Énergie",
           "tariff_bands_text": "Plages de prix (kWh)"
         },
         "data_description": {
+          "energy_price": "Applique à toute heure le prix d'achat réseau configuré dans le tableau de bord Énergie (valeur actuelle de son entité, ou son nombre fixe). Un prix qui varie dans la journée (heures pleines / creuses) n'est pas suivi : utilisez plutôt les plages ci-dessous. Les plages restent utilisées quand le prix du tableau de bord Énergie n'a pas de valeur.",
           "tariff_bands_text": "Une plage par ligne : `HH:MM@prix`, ex. `22:00@0.1589`."
         }
       },

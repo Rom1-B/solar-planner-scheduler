@@ -72,6 +72,8 @@ CONF_IDLE_POWER_THRESHOLD = "idle_power_threshold"
 
 CONF_PRICE_TRACKING_ENABLED = "price_tracking_enabled"
 CONF_TARIFF_BANDS = "tariff_bands"
+# Fixed price from the Energy dashboard's grid import price instead of CONF_TARIFF_BANDS (kept as fallback).
+CONF_ENERGY_PRICE = "energy_price"
 
 CONF_SAVINGS_ENABLED = "savings_enabled"
 CONF_SAVINGS_START_DATE = "savings_start_date"

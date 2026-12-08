@@ -20,6 +20,7 @@ from custom_components.solar_planner_scheduler.const import (
     CONF_AUTO_DAYS,
     CONF_DEVICES,
     CONF_DURATION_MIN,
+    CONF_ENERGY_PRICE,
     CONF_FIXED_LOADS,
     CONF_FORECAST_CONFIG_ENTRY_FORECAST_SOLAR,
     CONF_FORECAST_CONFIG_ENTRY_HELIOS,
@@ -68,6 +69,7 @@ from custom_components.solar_planner_scheduler.coordinator import (
     strip_legacy_device_options,
     strip_legacy_entry_data_keys,
 )
+from custom_components.solar_planner_scheduler.savings import Price
 from tests.conftest import register_provider_entities
 
 
@@ -277,14 +279,59 @@ def test_tariff_bands_returns_empty_when_tracking_disabled(hass):
     coordinator = _coordinator_with_tariff_data(
         hass, {CONF_PRICE_TRACKING_ENABLED: False, CONF_TARIFF_BANDS: _TARIFF_BANDS}
     )
-    assert coordinator._tariff_bands() == []
+    assert coordinator.tariff_bands() == []
 
 
 def test_tariff_bands_returns_configured_bands_when_enabled(hass):
     coordinator = _coordinator_with_tariff_data(
         hass, {CONF_PRICE_TRACKING_ENABLED: True, CONF_TARIFF_BANDS: _TARIFF_BANDS}
     )
-    assert coordinator._tariff_bands() == _TARIFF_BANDS
+    assert coordinator.tariff_bands() == _TARIFF_BANDS
+
+
+def _energy_price_coordinator(hass, monkeypatch, grid_source: dict) -> SolarPlannerSchedulerCoordinator:
+    coordinator = _coordinator_with_tariff_data(
+        hass, {CONF_PRICE_TRACKING_ENABLED: True, CONF_ENERGY_PRICE: True, CONF_TARIFF_BANDS: _TARIFF_BANDS}
+    )
+
+    class _Manager:
+        data = {"energy_sources": [{"type": "grid", "stat_energy_from": "sensor.import", **grid_source}]}
+
+    async def _manager(hass):
+        return _Manager()
+
+    monkeypatch.setattr("custom_components.solar_planner_scheduler.coordinator.async_get_energy_manager", _manager)
+    return coordinator
+
+
+async def test_tariff_bands_follow_the_energy_dashboard_price_entity(hass, monkeypatch):
+    coordinator = _energy_price_coordinator(hass, monkeypatch, {"entity_energy_price": "sensor.grid_price"})
+    hass.states.async_set("sensor.grid_price", "0.232")
+    await coordinator._refresh_energy_price(coordinator.entry.data)
+    assert coordinator.tariff_bands() == [{"start": "00:00", "price": 0.232}]
+
+
+async def test_tariff_bands_use_the_energy_dashboard_fixed_number(hass, monkeypatch):
+    coordinator = _energy_price_coordinator(hass, monkeypatch, {"number_energy_price": 0.25})
+    await coordinator._refresh_energy_price(coordinator.entry.data)
+    assert coordinator.tariff_bands() == [{"start": "00:00", "price": 0.25}]
+
+
+async def test_tariff_bands_fall_back_to_configured_bands_when_the_energy_price_has_no_value(hass, monkeypatch):
+    coordinator = _energy_price_coordinator(hass, monkeypatch, {"entity_energy_price": "sensor.grid_price"})
+    hass.states.async_set("sensor.grid_price", "unavailable")
+    await coordinator._refresh_energy_price(coordinator.entry.data)
+    assert coordinator.tariff_bands() == _TARIFF_BANDS
+
+
+async def test_tariff_bands_ignore_an_energy_price_set_to_this_integrations_own_price_sensor(hass, monkeypatch):
+    coordinator = _energy_price_coordinator(hass, monkeypatch, {})
+    own = er.async_get(hass).async_get_or_create(
+        "sensor", DOMAIN, f"{coordinator.entry.entry_id}_current_price", config_entry=coordinator.entry
+    )
+    hass.states.async_set(own.entity_id, "0.5")
+    coordinator._energy_import_price = Price(entity=own.entity_id)
+    assert coordinator.tariff_bands() == _TARIFF_BANDS
 
 
 def _seed_committed(coordinator, device_name, program_name, schedule, forced=False):

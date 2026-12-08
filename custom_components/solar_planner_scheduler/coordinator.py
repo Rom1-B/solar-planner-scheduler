@@ -37,6 +37,7 @@ from .const import (
     CONF_BASE_LOAD_LEARNING,
     CONF_DEVICES,
     CONF_DURATION_MIN,
+    CONF_ENERGY_PRICE,
     CONF_FIXED_LOADS,
     CONF_IDLE_POWER_THRESHOLD,
     CONF_MAX_SIMULTANEOUS_POWER,
@@ -62,6 +63,7 @@ from .forecast_providers import (
     _read_provider_points,
     resolve_forecast_sources,
 )
+from .savings import Price, energy_price_band, energy_sources
 from .scheduling import (
     DRAG_SNAP_MS,
     Placement,
@@ -374,6 +376,8 @@ class SolarPlannerSchedulerCoordinator(DataUpdateCoordinator[dict[tuple[str, str
         # Learned background consumption (one W value per 30 min of the day), recomputed once a day.
         self._base_load_profile: list[float] | None = None
         self._base_load_day: date | None = None
+        # Energy dashboard grid import price, read each cycle when CONF_ENERGY_PRICE is set.
+        self._energy_import_price: Price | None = None
         # Today+tomorrow forecast curve, normalized regardless of provider, for the card's
         # confidence band. Initialized empty so theoretical_forecast_points() is safe to call
         # before the first successful _async_update_data().
@@ -1017,11 +1021,34 @@ class SolarPlannerSchedulerCoordinator(DataUpdateCoordinator[dict[tuple[str, str
             return committed, committed["forced"], False, False, False
         return None, False, True, False, False
 
-    def _tariff_bands(self) -> list[dict]:
-        """Tariff bands, or [] (neutral price) when tracking is disabled."""
-        if not self.entry.data.get(CONF_PRICE_TRACKING_ENABLED, False):
+    async def _refresh_energy_price(self, data: dict) -> None:
+        """Read the Energy dashboard grid import price, used by tariff_bands() with CONF_ENERGY_PRICE."""
+        if data.get(CONF_PRICE_TRACKING_ENABLED) and data.get(CONF_ENERGY_PRICE):
+            self._energy_import_price = energy_sources((await async_get_energy_manager(self.hass)).data).import_price
+
+    def tariff_bands(self) -> list[dict]:
+        """Tariff bands, or [] (neutral price) when tracking is disabled. With CONF_ENERGY_PRICE, one
+        all-day band at the Energy dashboard import price; the configured bands when it has no value."""
+        data = self.entry.data
+        if not data.get(CONF_PRICE_TRACKING_ENABLED, False):
             return []
-        return self.entry.data.get(CONF_TARIFF_BANDS, [])
+        if data.get(CONF_ENERGY_PRICE):
+            band = energy_price_band(self._energy_import_price, self._entity_price)
+            if band:
+                return band
+        return data.get(CONF_TARIFF_BANDS, [])
+
+    def _entity_price(self, entity_id: str) -> float | None:
+        """Current numeric state of a price entity; None for this integration's own price sensor,
+        which would otherwise read itself when the Energy dashboard uses it as the import price."""
+        own = er.async_get(self.hass).async_get_entity_id("sensor", DOMAIN, f"{self.entry.entry_id}_current_price")
+        state = self.hass.states.get(entity_id)
+        if entity_id == own or state is None:
+            return None
+        try:
+            return float(state.state)
+        except ValueError:
+            return None
 
     def _find_slot_for_day(
         self,
@@ -1038,7 +1065,7 @@ class SolarPlannerSchedulerCoordinator(DataUpdateCoordinator[dict[tuple[str, str
         if not buckets:
             return None
         placement: Placement | None = find_best_placement(
-            buckets, item, max_power, points, base_load, committed, blocked or (), self._tariff_bands()
+            buckets, item, max_power, points, base_load, committed, blocked or (), self.tariff_bands()
         )
         if placement is None:
             return None
@@ -1047,7 +1074,7 @@ class SolarPlannerSchedulerCoordinator(DataUpdateCoordinator[dict[tuple[str, str
         item_segments = phase_segments({**item, "start": start, "end": end})
         other_segments = [seg for o in committed if o.get("start") and o.get("end") for seg in phase_segments(o)]
         savings = instant_deficit_savings(
-            item_segments, other_segments, points, base_load, start, end, self._tariff_bands()
+            item_segments, other_segments, points, base_load, start, end, self.tariff_bands()
         )
         return {
             "start": start,
@@ -1070,9 +1097,9 @@ class SolarPlannerSchedulerCoordinator(DataUpdateCoordinator[dict[tuple[str, str
         item_segments = phase_segments({**item, "start": start, "end": end})
         other_segments = [seg for o in committed if o.get("start") and o.get("end") for seg in phase_segments(o)]
         coverage_pct = coverage_percent(item_segments, other_segments, points, base_load, start, end)
-        cost = instant_deficit_cost(item_segments, other_segments, points, base_load, start, end, self._tariff_bands())
+        cost = instant_deficit_cost(item_segments, other_segments, points, base_load, start, end, self.tariff_bands())
         savings = instant_deficit_savings(
-            item_segments, other_segments, points, base_load, start, end, self._tariff_bands()
+            item_segments, other_segments, points, base_load, start, end, self.tariff_bands()
         )
         return {"start": start, "end": end, "coverage_pct": coverage_pct, "cost": cost, "savings": savings}
 
@@ -1355,7 +1382,7 @@ class SolarPlannerSchedulerCoordinator(DataUpdateCoordinator[dict[tuple[str, str
         self._fixed_load_savings = {}
         if not data.get(CONF_PRICE_TRACKING_ENABLED, False):
             return
-        tariff_bands = self._tariff_bands()
+        tariff_bands = self.tariff_bands()
         for load in fixed_loads:
             item_segments = phase_segments(load)
             other_segments = [
@@ -1379,6 +1406,7 @@ class SolarPlannerSchedulerCoordinator(DataUpdateCoordinator[dict[tuple[str, str
         max_power = data.get(CONF_MAX_SIMULTANEOUS_POWER)
         fixed_loads = _fixed_load_windows(options.get(CONF_FIXED_LOADS, []), now)
         await self._refresh_base_load(data, options, now)
+        await self._refresh_energy_price(data)
         # Seen by every program like a fixed load, but not listed or costed as one.
         planned_loads = list(fixed_loads)
         if self._base_load_profile:

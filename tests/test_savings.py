@@ -19,6 +19,7 @@ from custom_components.solar_planner_scheduler.savings import (
     Price,
     clear_sky_weight,
     daily_gains,
+    energy_price_band,
     energy_sources,
     gain_totals,
     hourly_sum,
@@ -327,3 +328,17 @@ async def test_savings_sensor_is_none_when_disabled_or_energy_dashboard_incomple
         assert sensor.native_value is None
         assert sensor.extra_state_attributes == {}
         assert calls == []
+
+
+def test_energy_price_band_is_one_all_day_band_at_the_fixed_number():
+    assert energy_price_band(Price(number=0.25), lambda _entity: None) == [{"start": "00:00", "price": 0.25}]
+
+
+def test_energy_price_band_reads_the_price_entity():
+    values = {"sensor.grid_price": 0.232}
+    assert energy_price_band(Price(entity="sensor.grid_price"), values.get) == [{"start": "00:00", "price": 0.232}]
+
+
+def test_energy_price_band_is_none_without_a_usable_price():
+    assert energy_price_band(None, lambda _entity: 0.2) is None
+    assert energy_price_band(Price(entity="sensor.grid_price"), lambda _entity: None) is None

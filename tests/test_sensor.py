@@ -8,6 +8,7 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.solar_planner_scheduler.const import (
+    CONF_ENERGY_PRICE,
     CONF_FIXED_LOADS,
     CONF_FORECAST_CONFIG_ENTRY_HELIOS,
     CONF_FORECAST_ENTITY,
@@ -23,6 +24,7 @@ from custom_components.solar_planner_scheduler.const import (
     FORECAST_PROVIDER_HELIOS,
 )
 from custom_components.solar_planner_scheduler.coordinator import SolarPlannerSchedulerCoordinator
+from custom_components.solar_planner_scheduler.savings import Price
 from custom_components.solar_planner_scheduler.sensor import (
     AverageForecastPowerNowSensor,
     BaseConfigSensor,
@@ -57,6 +59,14 @@ async def test_current_price_sensor_returns_none_when_tracking_disabled(hass):
 async def test_current_price_sensor_returns_price_at_now_when_enabled(hass):
     sensor = _set_up_sensor(hass, {CONF_PRICE_TRACKING_ENABLED: True, CONF_TARIFF_BANDS: _FLAT_TARIFF_BANDS})
     assert sensor.native_value == 0.22
+
+
+async def test_current_price_sensor_shows_the_energy_dashboard_price_when_enabled(hass):
+    sensor = _set_up_sensor(
+        hass, {CONF_PRICE_TRACKING_ENABLED: True, CONF_ENERGY_PRICE: True, CONF_TARIFF_BANDS: _FLAT_TARIFF_BANDS}
+    )
+    sensor.coordinator._energy_import_price = Price(number=0.232)
+    assert sensor.native_value == 0.232
 
 
 async def test_current_price_sensor_unit_is_currency_per_kwh(hass):

@@ -79,6 +79,16 @@ def energy_sources(prefs: dict | None) -> EnergySources:
     return sources
 
 
+def energy_price_band(price: Price | None, entity_value: Callable[[str], float | None]) -> list[dict] | None:
+    """One all-day tariff band at the Energy dashboard import price (its entity's current value or its
+    fixed number), or None when it has no usable value. A price varying during the day (HP/HC) is not
+    followed: only its current value is applied to the whole horizon."""
+    if price is None:
+        return None
+    value = price.number if price.entity is None else entity_value(price.entity)
+    return None if value is None else [{"start": "00:00", "price": value}]
+
+
 def hourly_sum(rows_by_id: dict[str, list[dict]], ids: list[str]) -> dict[datetime, float]:
     """Per-hour sum of `change` across the given statistics. Rows: `start` (datetime), `change`."""
     total: dict[datetime, float] = {}

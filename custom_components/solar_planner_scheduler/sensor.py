@@ -35,7 +35,6 @@ from .const import (
     CONF_SAVINGS_INVESTMENT,
     CONF_SAVINGS_START_DATE,
     CONF_START_TIME,
-    CONF_TARIFF_BANDS,
     DOMAIN,
 )
 from .coordinator import SolarPlannerSchedulerCoordinator
@@ -155,12 +154,9 @@ class CurrentPriceSensor(CoordinatorEntity[SolarPlannerSchedulerCoordinator], Se
 
     @property
     def native_value(self) -> float | None:
-        # Reads entry.data directly: coordinator._tariff_bands() can't distinguish "disabled"
-        # from "enabled but empty", and price_at([], ...) returns the internal neutral price.
-        if not self._entry.data.get(CONF_PRICE_TRACKING_ENABLED, False):
-            return None
-        tariff_bands = self._entry.data.get(CONF_TARIFF_BANDS, [])
-        return price_at(dt_util.now(), tariff_bands)
+        # price_at([], ...) is the internal neutral price, never a real one: None when there are no bands.
+        tariff_bands = self.coordinator.tariff_bands()
+        return price_at(dt_util.now(), tariff_bands) if tariff_bands else None
 
 
 class _CombinedForecastPowerNowSensor(CoordinatorEntity[SolarPlannerSchedulerCoordinator], SensorEntity):

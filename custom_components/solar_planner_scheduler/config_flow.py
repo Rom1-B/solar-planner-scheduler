@@ -20,6 +20,7 @@ from .const import (
     CONF_BASE_LOAD_EXCLUDED,
     CONF_BASE_LOAD_LEARNING,
     CONF_DEVICES,
+    CONF_ENERGY_PRICE,
     CONF_FIXED_LOADS,
     CONF_FORECAST_PROVIDERS_ENABLED,
     CONF_MAX_SIMULTANEOUS_POWER,
@@ -214,6 +215,7 @@ def _tariff_schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
             vol.Required(
                 CONF_PRICE_TRACKING_ENABLED, default=defaults.get(CONF_PRICE_TRACKING_ENABLED, False)
             ): selector.BooleanSelector(),
+            vol.Required(CONF_ENERGY_PRICE, default=defaults.get(CONF_ENERGY_PRICE, False)): selector.BooleanSelector(),
             vol.Required(
                 "tariff_bands_text", default=defaults.get("tariff_bands_text", "00:00@0.22")
             ): selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
@@ -395,6 +397,7 @@ class SolarPlannerSchedulerOptionsFlow(config_entries.OptionsFlow):
             new_data = {
                 **self.config_entry.data,
                 CONF_PRICE_TRACKING_ENABLED: user_input[CONF_PRICE_TRACKING_ENABLED],
+                CONF_ENERGY_PRICE: user_input.get(CONF_ENERGY_PRICE, False),
                 CONF_TARIFF_BANDS: tariff_bands,
             }
             self.hass.config_entries.async_update_entry(self.config_entry, data=new_data)

@@ -60,7 +60,7 @@ Everything else is managed from Settings > Devices & services > Solar Planner Sc
 | **Program** | One cycle of a device, as phases, one per line: `<duration>min@<watts>W` or `<duration>h@<watts>W` (e.g. `20min@150W` then `1.5h@800W` for heat then spin). Rough values are fine: with a power sensor, real runs correct them. Optionally pick the days it should auto-run on. |
 | **Fixed load** | Something drawing power that you don't control (pool pump, heat pump on a timer), with the same phases format. It's subtracted from available solar when scheduling everything else. |
 | **Background consumption** (optional, base settings) | Learns what the house draws besides your devices, so slots and the forecast surplus account for it: per 30 min of the day, the median over recent days (up to 14, limited in practice by the recorder's 5 minute statistics retention, 10 days by default) of the Energy dashboard's consumption (grid import + solar + battery discharge - export - battery charge), minus the configured devices' power sensors and any loads you list as excluded (e.g. a dehumidifier driven by the forecast surplus). Relearned daily, so it follows the seasons. Shown on the card as a grey fixed load. Replaces a fixed load declared for the same purpose: remove that one. |
-| **Tariffs** (optional) | Price bands, `HH:MM@price`, one per line. Once enabled, scheduling picks the cheapest window instead of just the sunniest one. |
+| **Tariffs** (optional) | Price bands, `HH:MM@price`, one per line. Once enabled, scheduling picks the cheapest window instead of just the sunniest one. For a single price, **Fixed price from the Energy dashboard** uses the grid import price set there (its entity's current value or its number) at every hour instead; a price varying during the day is not followed, so keep the bands for peak/off-peak. The bands remain the fallback when that price has no value. |
 | **Solar savings** (optional) | Installation date and net cost. Meters, prices and export income come from your Energy dashboard, which needs a solar source and a grid import price. |
 
 ### Scheduling behavior
@@ -86,7 +86,7 @@ Integration-wide:
 | Entity | Description |
 |--------|-------------|
 | `select.solar_planner_scheduler_forecast_source` | Which forecast drives scheduling, including "Average"/"Min" blends with several providers. |
-| `sensor.solar_planner_scheduler_current_price` | Live €/kWh price (tariff tracking on), usable as the Energy dashboard's grid cost entity. |
+| `sensor.solar_planner_scheduler_current_price` | Live €/kWh price (tariff tracking on), usable as the Energy dashboard's grid cost entity with price bands (with the Energy dashboard price option, it is ignored as a source and the bands apply). |
 | `sensor.solar_planner_scheduler_savings` | Money earned by solar since installation (solar tracking on). See below. |
 | `sensor.solar_planner_scheduler_forecast_surplus` | Forecast solar left once planned programs and fixed loads are served, in W. Attribute `forecast`: 5 min steps over the next 4 hours (`time`, `solar_w`, `load_w`, `surplus_w`), each the worst value inside its step, to run an unplanned load (e.g. a dehumidifier) between program peaks. `load_w` includes the learned background consumption, shown per 30 min in `base_load_profile`. |
 
