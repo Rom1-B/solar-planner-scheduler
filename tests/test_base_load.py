@@ -62,6 +62,18 @@ def test_consumption_skips_periods_a_meter_did_not_report():
     assert consumption_w(energy, meters) == {h1: pytest.approx(480.0)}
 
 
+def test_consumption_counts_a_meter_as_zero_before_its_first_statistic():
+    meters = ConsumptionMeters(added=["sensor.import", "sensor.fee"])
+    h1, h2, h3 = DAY, DAY + timedelta(minutes=5), DAY + timedelta(minutes=10)
+    energy = {
+        "sensor.import": [{"start": h, "change": 0.04} for h in (h1, h2, h3)],
+        "sensor.fee": [{"start": h2, "change": 0.0}],
+    }
+
+    # Missing at h3 after its first statistic: still skipped.
+    assert consumption_w(energy, meters) == {h1: pytest.approx(480.0), h2: pytest.approx(480.0)}
+
+
 def test_mean_sum_adds_every_power_sensor():
     power = {"sensor.a": [{"start": DAY, "mean": 100.0}], "sensor.b": [{"start": DAY, "mean": 50.0}]}
 

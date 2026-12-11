@@ -47,17 +47,21 @@ def consumption_meters(prefs: dict | None) -> ConsumptionMeters:
 def consumption_w(
     energy: dict[str, list[dict]], meters: ConsumptionMeters, step_minutes: int = STATISTICS_STEP_MINUTES
 ) -> dict[datetime, float]:
-    """Average house power (W) per statistics period, only where every meter reported."""
+    """Average house power (W) per statistics period, only where every meter reported.
+
+    A meter counts 0 before its first statistic: it did not exist yet (e.g. a grid source added later).
+    """
     rows = {
         statistic_id: {r["start"]: r.get("change") for r in energy.get(statistic_id, [])}
         for statistic_id in meters.ids()
     }
-    starts = set.intersection(*(set(r) for r in rows.values())) if rows else set()
+    first = {i: min(r) for i, r in rows.items() if r}
     result = {}
-    for start in starts:
-        if any(rows[i][start] is None for i in meters.ids()):
+    for start in set().union(*rows.values()):
+        changes = {i: 0.0 if i not in first or start < first[i] else rows[i].get(start) for i in rows}
+        if any(c is None for c in changes.values()):
             continue
-        kwh = sum(rows[i][start] for i in meters.added) - sum(rows[i][start] for i in meters.removed)
+        kwh = sum(changes[i] for i in meters.added) - sum(changes[i] for i in meters.removed)
         result[start] = kwh * 1000 * 60 / step_minutes
     return result
 
