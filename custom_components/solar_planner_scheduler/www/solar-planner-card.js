@@ -598,11 +598,12 @@ class SolarPlannerCard extends HTMLElement {
 
   async _onManualTime(slug, timeValue) {
     if (!timeValue) return;
-    const row = this._programRows().find((r) => r.slug === slug);
-    const ds = row ? this._readProgramState(row) : {};
-    const next = new Date(ds.start || new Date());
+    const now = new Date();
+    const next = new Date(now);
     const [h, m] = timeValue.split(":").map(Number);
     next.setHours(h, m, 0, 0);
+    // A time already past today means its next occurrence, tomorrow.
+    if (next < now) next.setDate(next.getDate() + 1);
     await this._setForcedStart(slug, next);
   }
 
@@ -1089,7 +1090,8 @@ class SolarPlannerCard extends HTMLElement {
         .hover-box { opacity: 0; }
         .hover-box rect { fill: var(--card-background-color, #fff); stroke: var(--divider-color); }
         .hover-box text { fill: var(--primary-text-color); font-size: 11px; }
-        .gantt { margin-top: 4px; }
+        /* Chrome ignores touch-action on SVG shapes, only the root svg's applies: a bar drag would scroll .chart-scroll. */
+      .gantt { margin-top: 4px; touch-action: pan-y; }
         .bar.confirmed { opacity: 0.9; }
         .bar.fixed {
           opacity: 0.55;

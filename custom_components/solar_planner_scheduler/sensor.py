@@ -65,6 +65,8 @@ class BaseConfigSensor(CoordinatorEntity[SolarPlannerSchedulerCoordinator], Sens
 
     _attr_native_unit_of_measurement = "W"
     _attr_icon = "mdi:cog"
+    # Card-only data, over the recorder's 16 KB attribute limit once the learned load is added.
+    _unrecorded_attributes = frozenset({"fixed_loads", "devices", "theoretical_forecast"})
 
     def __init__(self, coordinator: SolarPlannerSchedulerCoordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator)

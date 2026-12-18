@@ -97,6 +97,12 @@ def _set_up_base_config_sensor(
     return BaseConfigSensor(coordinator, entry), coordinator
 
 
+async def test_base_config_sensor_keeps_its_large_card_attributes_out_of_the_recorder(hass):
+    sensor, _ = _set_up_base_config_sensor(hass)
+
+    assert {"fixed_loads", "devices", "theoretical_forecast"} <= sensor._unrecorded_attributes
+
+
 async def test_base_config_sensor_exposes_fixed_load_cost_when_tracking_enabled(hass):
     sensor, coordinator = _set_up_base_config_sensor(hass, {CONF_PRICE_TRACKING_ENABLED: True})
     coordinator._fixed_load_costs["PAC"] = 0.40

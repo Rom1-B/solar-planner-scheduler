@@ -1493,6 +1493,27 @@ test("setting a manual time writes a single forced datetime.set_value call", asy
   assert.equal(calls[0].data.entity_id, "datetime.lave_linge_start");
 });
 
+test("a manual time already past today is set for tomorrow, a later one for today", async () => {
+  const card = buildCard();
+  const calls = [];
+  card._hass.callService = async (...args) => calls.push(args[2].datetime);
+  const now = await withFixedNow(17, 45, async (fixed) => {
+    await Promise.all([card._onManualTime("lave_linge", "09:00"), card._onManualTime("lave_linge", "21:00")]);
+    return fixed;
+  });
+  const [morning, evening] = calls.map((iso) => new Date(iso));
+  assert.equal(morning.getDate(), new Date(now.getTime() + 86400000).getDate(), "expected 09:00 tomorrow");
+  assert.equal(morning.getHours(), 9);
+  assert.equal(evening.getDate(), now.getDate(), "expected 21:00 today");
+  assert.equal(evening.getHours(), 21);
+});
+
+test("the gantt svg itself blocks horizontal touch panning, Chrome ignores it on the bars", () => {
+  const card = buildCard();
+  card._render();
+  assert.match(card.shadowRoot.innerHTML, /\.gantt \{[^}]*touch-action: pan-y/);
+});
+
 test("a locked slot renders an Auto button that calls reset_to_auto when clicked", async () => {
   const card = buildCard();
   card._hass.states["datetime.lave_linge_start"] = {
