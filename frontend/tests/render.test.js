@@ -1879,3 +1879,20 @@ test("the learned background consumption renders as a grey fixed-load lane label
   assert.match(html, /Background consumption \(learned\)/);
   assert.doesNotMatch(html, /Background consumption \(external\)/);
 });
+
+test("the learned background consumption gets no table row", () => {
+  const card = buildCard();
+  card.setConfig({ ...baseConfig(), table_expanded: true });
+  setFixedLoads(card, [
+    {
+      name: "Background consumption",
+      start_time: "00:00",
+      power_profile: Array.from({ length: 24 }, () => ({ minutes: 60, power_w: 300 })),
+      learned: true,
+    },
+  ]);
+  card._render();
+  const table = card.shadowRoot.innerHTML.match(/<table>[\s\S]*<\/table>/)?.[0];
+  assert.ok(table, "expected the table");
+  assert.doesNotMatch(table, /Background consumption/);
+});

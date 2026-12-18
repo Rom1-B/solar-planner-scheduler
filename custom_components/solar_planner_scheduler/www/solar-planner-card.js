@@ -995,7 +995,10 @@ class SolarPlannerCard extends HTMLElement {
     // Distinguishes today's/tomorrow's occurrence of a recurring fixed load.
     const allTableRows = [
       ...deviceTableRows,
-      ...fixedLoads.map((p) => ({ ...p, energyWh: (p.powerW * p.durationMin) / 60 })),
+      // The learned background consumption is never costed: chart context only.
+      ...fixedLoads
+        .filter((p) => !base.fixed_loads[p.loadIndex]?.learned)
+        .map((p) => ({ ...p, energyWh: (p.powerW * p.durationMin) / 60 })),
     ];
     // A fixed load spanning a full day (or an exact multiple of one) renders an identical row for
     // "today" and "tomorrow" (same clock time, same energy): keep only the first occurrence.
