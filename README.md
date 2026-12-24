@@ -214,7 +214,7 @@ Home Assistant's own "Individual devices detail" Energy card, restricted to the 
 It follows the dashboard's `energy-date-selection` card exactly like the Energy cards: same steps, axis, colors, tooltip and legend, and the same compare modes (previous period, previous year).
 Energy meters are drawn as native stacked bars, even when they are not declared in the Energy dashboard; other statistics (temperature, humidity, gas, water) as lines on their own hidden scale, read in the tooltip, compare included.
 
-With `mode: cost`, the meters are summed into two stacked series in currency: what they cost on the grid, and what solar saved on them, in the Energy dashboard's grid and solar colors.
+With `mode: cost`, the meters are summed into two stacked series in currency: what solar saved on them at the bottom, what they cost on the grid above, in the Energy dashboard's grid and solar colors.
 Each hour of its consumption is split by that hour's grid share (grid import / house consumption, as in the energy split card) and priced at the Energy dashboard's grid price for that hour, then summed per step of the period.
 Statistics already in your currency (a cost sensor with a sum, such as a pellet stove's Energy dashboard cost) are stacked as they are, one bar each after grid and solar, so costs from different sources can be compared year over year:
 

@@ -295,13 +295,13 @@ test("cost mode keeps the grid and solar series in the Energy colors, legend tot
   assert.deepEqual(
     card._chartData.filter((s) => s.id !== "compare-placeholder").map((s) => [s.id, s.color, s.itemStyle.borderColor]),
     [
-      [`${COST_GRID}-0`, "#488fc27F", "#488fc2"],
       [`${COST_SOLAR}-0`, "#ff98007F", "#ff9800"],
+      [`${COST_GRID}-0`, "#488fc27F", "#488fc2"],
     ]
   );
   assert.deepEqual(
     card._legendData.map((item) => [item.name, item.value]),
-    [["Réseau", "0,40 €"], ["Solaire", "0,10 €"]]
+    [["Solaire", "0,10 €"], ["Réseau", "0,40 €"]]
   );
   assert.equal(card._formatTotal(0.5), "Total 0,50 €");
 });
@@ -366,18 +366,18 @@ test("the net bill line is grid cost minus export income per step, dashed on the
 
 test("cost series keep a fixed stack order whatever their totals, with the rounded ends moved to match", () => {
   const statOf = (id) => id.replace(/^compare-/, "").replace(/-\d+$/, "");
-  // Native order by period total: solar first here, rounded end on grid (then the top).
+  // Native order by period total: grid first here, rounded end on solar (then the top).
   const native = [
     { id: "compare-placeholder", data: [] },
-    { id: `${COST_SOLAR}-0`, data: [[1, 2, 1], [2, 0.5, 2]] },
-    { id: `${COST_GRID}-1`, data: [{ value: [1, 1, 1], itemStyle: { borderRadius: [4, 4, 0, 0] } }, [2, 3, 2]] },
+    { id: `${COST_GRID}-0`, data: [[1, 2, 1], [2, 0.5, 2]] },
+    { id: `${COST_SOLAR}-1`, data: [{ value: [1, 1, 1], itemStyle: { borderRadius: [4, 4, 0, 0] } }, [2, 3, 2]] },
     { id: `${COST_EXPORT}-2`, data: [[1, -0.4, 1], [2, 0, 2]] },
   ];
   const ordered = orderCostSeries(native, statOf);
-  assert.deepEqual(ordered.map((series) => statOf(series.id)), ["placeholder", COST_GRID, COST_SOLAR, COST_EXPORT]);
-  const [, grid, solar, exported] = ordered;
-  assert.deepEqual(grid.data, [[1, 1, 1], [2, 3, 2]], "grid at the bottom: square ends");
-  assert.deepEqual(solar.data.map((p) => p.itemStyle?.borderRadius), [[4, 4, 0, 0], [4, 4, 0, 0]], "solar on top: rounded");
+  assert.deepEqual(ordered.map((series) => statOf(series.id)), ["placeholder", COST_SOLAR, COST_GRID, COST_EXPORT]);
+  const [, solar, grid, exported] = ordered;
+  assert.deepEqual(solar.data, [[1, 1, 1], [2, 3, 2]], "solar at the bottom: square ends");
+  assert.deepEqual(grid.data.map((p) => p.itemStyle?.borderRadius), [[4, 4, 0, 0], [4, 4, 0, 0]], "grid on top: rounded");
   assert.deepEqual(exported.data[0].itemStyle.borderRadius, [0, 0, 4, 4], "export below the axis: rounded bottom");
   assert.deepEqual(exported.data[1], [2, 0, 2], "zero export left alone");
 });
@@ -409,7 +409,7 @@ test("costEnergyData adds one pseudo-device per money series, without grid and s
   assert.deepEqual(ids(costEnergyData(ENERGY, { stats: {} }, words, money)).map(([id]) => id), [COST_GRID, COST_SOLAR, "sensor.heat_cost", "sensor.pellet_cost"]);
 });
 
-test("orderCostSeries follows a given order, money series between solar and export", () => {
+test("orderCostSeries follows a given order, money series between grid and export", () => {
   const statOf = (id) => id.replace(/^compare-/, "").replace(/-\d+$/, "");
   const native = [{ id: "sensor.b-0", data: [[1, 2, 1]] }, { id: "sensor.a-1", data: [[1, 1, 1]] }];
   const ordered = orderCostSeries(native, statOf, ["sensor.a", "sensor.b"]);

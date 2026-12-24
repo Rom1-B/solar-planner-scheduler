@@ -357,11 +357,11 @@ export function netBillSeries(cost, data, period, name, color) {
   return out;
 }
 
-const COST_ORDER = [COST_GRID, COST_SOLAR, COST_EXPORT];
+const COST_ORDER = [COST_SOLAR, COST_GRID, COST_EXPORT];
 const BAR_RADIUS = 4;
 
 /**
- * Fixed stack order for the cost series (grid at the bottom, solar on top, export below the axis) in
+ * Fixed stack order for the cost series (solar at the bottom, grid on top, export below the axis) in
  * each period group, instead of the native order by period total, which differs between cards and
  * periods; the native rounded stack ends are then recomputed point by point for the new order.
  */
@@ -646,9 +646,9 @@ export function defineCard(Base) {
       return (this._series || []).filter((s) => s.type === "line" || (s.type === "money" && !this._isCost()));
     }
 
-    /** Cost stack order: grid, solar, the amounts in currency in config order, export below the axis. */
+    /** Cost stack order: solar, grid (like the native energy usage graph), the amounts in currency in config order, export below the axis. */
     _costOrder() {
-      return [COST_GRID, COST_SOLAR, ...(this._series || []).filter((s) => s.type === "money").map((s) => s.id), COST_EXPORT];
+      return [COST_SOLAR, COST_GRID, ...(this._series || []).filter((s) => s.type === "money").map((s) => s.id), COST_EXPORT];
     }
 
     _netColor() {
