@@ -1,5 +1,5 @@
 # Home Assistant pins 7.x; later versions break the pytest plugin's recover_adapter patch
-habluetooth<8
+habluetooth<11
 home-assistant-frontend
 pytest
 pytest-cov
